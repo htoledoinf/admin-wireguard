@@ -140,7 +140,12 @@ profiles_cmd_create() {
 profiles_cmd_edit() {
     local iface="${1:-}"
     if [[ -z "${iface}" ]]; then
-        iface="$(wg_select_profile "Selecciona el perfil a MODIFICAR" "all")" || return 1
+        local sel_rc=0
+        iface="$(wg_select_profile "Selecciona el perfil a MODIFICAR" "all")" || sel_rc=$?
+        if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        [[ "${sel_rc}" -ne 0 ]] && return 1
     fi
 
     local conf_path
@@ -204,19 +209,24 @@ profiles_cmd_edit() {
 
     if wg_is_active "${iface}"; then
         if ui_confirm "El túnel '${iface}' está activo. ¿Reiniciarlo ahora para aplicar los cambios?" "y"; then
-            wg_cmd_down "${iface}" && wg_cmd_up "${iface}" "keep"
+            wg_cmd_down "${iface}" "1" && wg_cmd_up "${iface}" "keep"
         fi
     fi
     return 0
 }
 
-# Eliminar un perfil con confirmación explícita, desactivación previa y respaldo opcional
+# Eliminar un perfil con confirmación explícita (S=Si / N=No), desactivación previa y respaldo opcional
 profiles_cmd_delete() {
     local iface="${1:-}"
     local auto_yes="${2:-0}"
 
     if [[ -z "${iface}" ]]; then
-        iface="$(wg_select_profile "Selecciona el perfil a ELIMINAR" "all")" || return 1
+        local sel_rc=0
+        iface="$(wg_select_profile "Selecciona el perfil a ELIMINAR" "all")" || sel_rc=$?
+        if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        [[ "${sel_rc}" -ne 0 ]] && return 1
     fi
 
     local conf_path
@@ -228,9 +238,7 @@ profiles_cmd_delete() {
 
     if [[ "${auto_yes}" != "1" ]]; then
         ui_warn "Vas a eliminar permanentemente el perfil '${iface}' (${conf_path})."
-        local confirm_name
-        confirm_name="$(ui_prompt "Escribe el nombre exacto '${iface}' para confirmar")"
-        if [[ "${confirm_name}" != "${iface}" ]]; then
+        if ! ui_confirm "¿Confirmas ELIMINAR el perfil '${iface}'?" "n"; then
             ui_info "Eliminación cancelada."
             return 0
         fi
@@ -244,7 +252,7 @@ profiles_cmd_delete() {
 
     if wg_is_active "${iface}"; then
         ui_info "El túnel '${iface}' está activo; desactivando antes de eliminar..."
-        wg_cmd_down "${iface}" || {
+        wg_cmd_down "${iface}" "1" || {
             ui_error "No se pudo desactivar '${iface}'. Abortando eliminación por seguridad."
             return 1
         }

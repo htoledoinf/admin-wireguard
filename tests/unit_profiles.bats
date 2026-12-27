@@ -113,14 +113,14 @@ EOF
     grep -q "intact.example.test:51820" "${WGADMIN_WG_DIR}/casa.conf"
 }
 
-@test "profiles_cmd_delete desactiva tunel activo, respalda si se pide y elimina el conf" {
+@test "profiles_cmd_delete desactiva tunel activo, respalda si se pide y elimina el conf con S/N" {
     create_sample_conf "borrar"
     wg_cmd_up "borrar" >/dev/null
 
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "borrar\ns\n" | profiles_cmd_delete "borrar"
+        printf "S\ns\n" | profiles_cmd_delete "borrar"
     '
     [ "$status" -eq 0 ]
     [[ "$output" == *"eliminado de forma segura"* ]]
@@ -131,13 +131,13 @@ EOF
     [ "${bak_count}" -ge 1 ]
 }
 
-@test "profiles_cmd_delete cancela si el nombre de confirmacion no coincide" {
+@test "profiles_cmd_delete cancela si responde N/n en confirmacion S/N" {
     create_sample_conf "protegido"
 
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "equivocado\n" | profiles_cmd_delete "protegido"
+        printf "N\n" | profiles_cmd_delete "protegido"
     '
     [ "$status" -eq 0 ]
     [[ "$output" == *"Eliminación cancelada"* ]]

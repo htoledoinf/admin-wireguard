@@ -68,7 +68,7 @@ render_screen_header() {
     ui_banner "${summary}"
 }
 
-# Renderiza el cuadro completo de Perfiles y Conexión (usado para refresco en vivo sin parpadeo)
+# Renderiza el cuadro completo de Perfiles y Conexión (sin prompt escrito, auto-refresco 1s)
 render_profiles_frame() {
     local now_str summary
     now_str="$(date '+%H:%M:%S')"
@@ -79,15 +79,14 @@ render_profiles_frame() {
     ui_hr
     printf '  %s1)%s Activar / Desactivar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
     printf '  %s2)%s Ver Status, tráfico y logs de un túnel\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
-    printf '  %s0)%s Volver al menú principal\n' "${C_DIM}" "${C_RESET}"
-    printf '  %s⟳ Estado en vivo (actualización automática cada %ss · %s)%s\n\n' \
+    printf '  %s0)%s Volver al menú principal    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
+    printf '  %s⟳ Estado en vivo (actualización automática cada %ss · %s)%s\n' \
         "${C_DIM}" "${WGADMIN_REFRESH_INTERVAL}" "${now_str}" "${C_RESET}"
-    printf '%sSelecciona una opción [1/2/0]:%s ' "${C_BOLD}" "${C_RESET}"
 }
 
-# Submenú 1: Perfiles y Conexión (auto-refresco en vivo cada 1s + activar/desactivar + status)
+# Submenú 1: Perfiles y Conexión (auto-refresco en vivo cada 1s, sin prompt, tecla directa)
 menu_profiles_and_connection() {
-    local choice="" first_draw=1 frame=""
+    local choice="" first_draw=1 frame="" rc=0
     while true; do
         if [[ -t 0 && -t 1 ]]; then
             frame="$(render_profiles_frame)"
@@ -101,28 +100,31 @@ menu_profiles_and_connection() {
             ui_clear_to_end
 
             choice=""
-            if ! IFS= read -rsn1 -t "${WGADMIN_REFRESH_INTERVAL}" choice; then
-                # Timeout de refresco (1s): volver a consultar estado en vivo
+            if ! choice="$(ui_read_key "${WGADMIN_REFRESH_INTERVAL}")"; then
                 continue
             fi
-            printf '%s\n' "${choice}"
         else
             frame="$(render_profiles_frame)"
             printf '%s\n' "${frame}"
-            IFS= read -r choice || true
+            choice="$(ui_read_key)" || return 0
         fi
 
         case "${choice}" in
             1)
                 printf '\n'
-                wg_cmd_toggle
+                rc=0
+                wg_cmd_toggle "" "ask" "0" || rc=$?
+                [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
                 ui_pause
                 first_draw=1
                 ;;
             2)
                 printf '\n'
                 local sel target
-                sel="$(ui_prompt "Indica el # o nombre del túnel (Enter = túneles activos, 0 = cancelar)")"
+                sel="$(ui_prompt "Indica # o nombre del túnel (Enter = activos, 0 = volver, x = salir)")"
+                if [[ "${sel}" == "x" || "${sel}" == "X" ]]; then
+                    ui_exit_app
+                fi
                 if [[ "${sel}" == "0" ]]; then
                     first_draw=1
                     continue
@@ -139,6 +141,9 @@ menu_profiles_and_connection() {
             0|q|Q|volver)
                 return 0
                 ;;
+            x|X)
+                ui_exit_app
+                ;;
             "")
                 [[ ! -t 0 ]] && return 0
                 ;;
@@ -151,30 +156,31 @@ menu_profiles_and_connection() {
     done
 }
 
-# Submenú 2: Status del túnel activo (refrescable + volver)
+# Submenú 2: Status del túnel activo (sin prompt, tecla directa, volver o salir)
 menu_active_status() {
-    local choice
+    local choice=""
     while true; do
         render_screen_header
         wg_cmd_status
         printf '\n'
         ui_hr
         printf '  %s1)%s Refrescar estado y tráfico\n' "${C_CYAN}" "${C_RESET}"
-        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+        printf '  %s0)%s Volver al menú principal    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
 
-        choice="$(ui_prompt "Selecciona una opción" "0")"
+        choice="$(ui_read_key)" || return 0
         case "${choice}" in
             1) continue ;;
             0|q|Q|volver) return 0 ;;
+            x|X) ui_exit_app ;;
             "") [[ ! -t 0 ]] && return 0 ;;
             *) ui_warn "Opción no reconocida: '${choice}'."; ui_pause ;;
         esac
     done
 }
 
-# Submenú 3: Administrar perfiles (Crear, Modificar, Eliminar)
+# Submenú 3: Administrar perfiles (Crear, Modificar, Eliminar — sin prompt, tecla directa)
 menu_manage_profiles() {
-    local choice
+    local choice="" rc=0
     while true; do
         render_screen_header
         ui_section "Administrar perfiles"
@@ -182,9 +188,9 @@ menu_manage_profiles() {
         printf '  %s2)%s Modificar perfil existente\n' "${C_CYAN}" "${C_RESET}"
         printf '  %s3)%s Eliminar perfil\n' "${C_RED}" "${C_RESET}"
         ui_hr
-        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+        printf '  %s0)%s Volver al menú principal    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
 
-        choice="$(ui_prompt "Selecciona una opción")"
+        choice="$(ui_read_key)" || return 0
         case "${choice}" in
             1)
                 render_screen_header
@@ -193,16 +199,23 @@ menu_manage_profiles() {
                 ;;
             2)
                 render_screen_header
-                profiles_cmd_edit
+                rc=0
+                profiles_cmd_edit || rc=$?
+                [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
                 ui_pause
                 ;;
             3)
                 render_screen_header
-                profiles_cmd_delete
+                rc=0
+                profiles_cmd_delete || rc=$?
+                [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
                 ui_pause
                 ;;
             0|q|Q|volver)
                 return 0
+                ;;
+            x|X)
+                ui_exit_app
                 ;;
             "")
                 [[ ! -t 0 ]] && return 0
@@ -215,31 +228,38 @@ menu_manage_profiles() {
     done
 }
 
-# Submenú 4: Exportar / Importar perfiles
+# Submenú 4: Exportar / Importar perfiles (sin prompt, tecla directa)
 menu_transfer() {
-    local choice
+    local choice="" rc=0
     while true; do
         render_screen_header
         ui_section "Exportar / Importar perfiles"
         printf '  %s1)%s Exportar perfil individual o backup completo\n' "${C_MAGENTA}${C_BOLD}" "${C_RESET}"
         printf '  %s2)%s Importar perfil o backup (.conf / .tar.gz / .enc)\n' "${C_MAGENTA}" "${C_RESET}"
         ui_hr
-        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+        printf '  %s0)%s Volver al menú principal    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
 
-        choice="$(ui_prompt "Selecciona una opción")"
+        choice="$(ui_read_key)" || return 0
         case "${choice}" in
             1)
                 render_screen_header
-                transfer_cmd_export
+                rc=0
+                transfer_cmd_export || rc=$?
+                [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
                 ui_pause
                 ;;
             2)
                 render_screen_header
-                transfer_cmd_import
+                rc=0
+                transfer_cmd_import || rc=$?
+                [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
                 ui_pause
                 ;;
             0|q|Q|volver)
                 return 0
+                ;;
+            x|X)
+                ui_exit_app
                 ;;
             "")
                 [[ ! -t 0 ]] && return 0
@@ -253,7 +273,7 @@ menu_transfer() {
 }
 
 interactive_menu() {
-    local choice
+    local choice=""
     while true; do
         render_screen_header
         printf '\n'
@@ -266,17 +286,16 @@ interactive_menu() {
         printf '  %s4)%s Exportar / Importar      %s(respaldos .conf y .tar.gz cifrados)%s\n' \
             "${C_MAGENTA}${C_BOLD}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
         ui_hr
-        printf '  %s0)%s Salir\n\n' "${C_DIM}" "${C_RESET}"
+        printf '  %sx)%s Salir\n' "${C_DIM}" "${C_RESET}"
 
-        choice="$(ui_prompt "Selecciona una opción")"
+        choice="$(ui_read_key)" || return 0
         case "${choice}" in
             1) menu_profiles_and_connection ;;
             2) menu_active_status ;;
             3) menu_manage_profiles ;;
             4) menu_transfer ;;
-            0|q|Q|salir|exit)
-                ui_info "Hasta pronto."
-                return 0
+            0|x|X|q|Q|salir|exit)
+                ui_exit_app
                 ;;
             "")
                 # EOF en entrada no interactiva evita bucle infinito
@@ -327,7 +346,7 @@ dispatch_cli() {
             wg_cmd_down "${1:-}"
             ;;
         toggle)
-            wg_cmd_toggle "${1:-}" "${2:-ask}"
+            wg_cmd_toggle "${1:-}" "${2:-ask}" "1"
             ;;
         status)
             wg_cmd_status "${1:-}" "${2:-${WGADMIN_DEFAULT_LOG_LINES}}"

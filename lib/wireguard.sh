@@ -171,10 +171,17 @@ wg_select_profile() {
         printf '  %s%2d)%s %-16s (%s)\n' "${C_CYAN}" "${i}" "${C_RESET}" "${name}" "${status_tag}" >&2
         i=$(( i + 1 ))
     done
-    printf '  %s 0)%s Cancelar\n' "${C_DIM}" "${C_RESET}" >&2
+    printf '  %s 0)%s Volver    %s x)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
 
-    local choice
-    choice="$(ui_prompt "Opción")"
+    local choice=""
+    if [[ "${#items[@]}" -le 9 ]]; then
+        choice="$(ui_read_key)" || return 1
+    else
+        choice="$(ui_prompt "#")"
+    fi
+    if [[ "${choice}" == "x" || "${choice}" == "X" ]]; then
+        return "${WGADMIN_EXIT_APP_CODE}"
+    fi
     if [[ "${choice}" == "0" ]] || [[ -z "${choice}" ]]; then
         return 1
     fi
@@ -186,13 +193,18 @@ wg_select_profile() {
     return 1
 }
 
-# Comando: activar túnel (con detección inteligente de otros túneles activos y conflictos 0.0.0.0/0)
+# Comando: activar túnel (con detección inteligente de otros túneles activos y confirmación S/N al cambiar)
 wg_cmd_up() {
     local iface="${1:-}"
     local mode="${2:-ask}" # ask | switch | keep
 
     if [[ -z "${iface}" ]]; then
-        iface="$(wg_select_profile "Selecciona el perfil a ACTIVAR" "inactive")" || return 1
+        local sel_rc=0
+        iface="$(wg_select_profile "Selecciona el perfil a ACTIVAR" "inactive")" || sel_rc=$?
+        if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        [[ "${sel_rc}" -ne 0 ]] && return 1
     fi
 
     local conf_path
@@ -208,7 +220,7 @@ wg_cmd_up() {
         return 0
     fi
 
-    # Detectar otros túneles activos y avisar posibles conflictos de ruta
+    # Detectar otros túneles activos y solicitar confirmación S/N para cambiar o mantener ambos
     local active_others other has_default_conflict=0
     active_others="$(wg_active_interfaces)"
     if [[ -n "${active_others}" ]]; then
@@ -232,26 +244,21 @@ wg_cmd_up() {
         fi
 
         if [[ "${mode}" == "ask" ]]; then
-            printf '  %s1)%s Desactivar túnel(es) activo(s) y activar %s\n' "${C_CYAN}" "${C_RESET}" "${iface}"
-            printf '  %s2)%s Mantener ambos activos (multi-túnel)\n' "${C_CYAN}" "${C_RESET}"
-            printf '  %s3)%s Cancelar\n' "${C_DIM}" "${C_RESET}"
-            local opt
-            opt="$(ui_prompt "Elige una acción" "1")"
-            case "${opt}" in
-                1) mode="switch" ;;
-                2) mode="keep" ;;
-                *)
-                    ui_info "Activación cancelada."
-                    return 0
-                    ;;
-            esac
+            if ui_confirm "¿Desactivar '${joined_others}' y cambiar a '${iface}'?" "n"; then
+                mode="switch"
+            elif ui_confirm "¿Mantener '${joined_others}' activo y levantar también '${iface}'?" "n"; then
+                mode="keep"
+            else
+                ui_info "Activación cancelada."
+                return 0
+            fi
         fi
 
         if [[ "${mode}" == "switch" ]]; then
             while IFS= read -r other; do
                 [[ -z "${other}" ]] && continue
                 logs_record_tunnel "${other}" "WARN" "Desactivando túnel previo para activar '${iface}'"
-                wg_cmd_down "${other}" || ui_warn "No se pudo desactivar '${other}', continuando..."
+                wg_cmd_down "${other}" "1" || ui_warn "No se pudo desactivar '${other}', continuando..."
             done <<< "${active_others}"
         fi
     fi
@@ -280,11 +287,19 @@ wg_cmd_up() {
     fi
 }
 
-# Comando: desactivar túnel
+# Comando: desactivar túnel (solicita confirmación S/N salvo que skip_confirm=1)
 wg_cmd_down() {
     local iface="${1:-}"
+    local skip_confirm="${2:-1}"
+
     if [[ -z "${iface}" ]]; then
-        iface="$(wg_select_profile "Selecciona el perfil a DESACTIVAR" "active")" || return 1
+        local sel_rc=0
+        iface="$(wg_select_profile "Selecciona el perfil a DESACTIVAR" "active")" || sel_rc=$?
+        if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        [[ "${sel_rc}" -ne 0 ]] && return 1
+        skip_confirm=0
     fi
 
     local conf_path
@@ -293,6 +308,13 @@ wg_cmd_down() {
     if ! wg_is_active "${iface}"; then
         ui_warn "El túnel '${iface}' no está activo."
         return 0
+    fi
+
+    if [[ "${skip_confirm}" != "1" ]]; then
+        if ! ui_confirm "¿Confirmas DESACTIVAR el túnel '${iface}'?" "n"; then
+            ui_info "Desactivación cancelada."
+            return 0
+        fi
     fi
 
     ui_info "Desactivando túnel '${iface}'..."
@@ -413,21 +435,36 @@ wg_resolve_profile_selector() {
     return 1
 }
 
-# Comando: alternar estado (Activar si está inactivo, Desactivar si está activo)
+# Comando: alternar estado (Activar directo; Desactivar o Cambiar pide confirmación S/N)
 wg_cmd_toggle() {
     local selector="${1:-}"
     local mode="${2:-ask}"
+    local skip_down_confirm="${3:-0}"
 
     if [[ -z "${selector}" ]]; then
-        local profiles
-        profiles="$(wg_list_profiles)"
-        if [[ -z "${profiles}" ]]; then
+        local -a all_profiles=()
+        local p
+        while IFS= read -r p; do
+            [[ -z "${p}" ]] && continue
+            all_profiles+=("${p}")
+        done < <(wg_list_profiles)
+
+        if [[ "${#all_profiles[@]}" -eq 0 ]]; then
             ui_warn "No hay perfiles disponibles en ${WGADMIN_WG_DIR}."
             return 1
         fi
-        selector="$(ui_prompt "Indica el # o nombre del túnel a activar/desactivar (0 para cancelar)")"
+
+        printf '%sIndica # del túnel (0 = Volver, x = Salir)%s\n' "${C_DIM}" "${C_RESET}"
+        if [[ "${#all_profiles[@]}" -le 9 ]]; then
+            selector="$(ui_read_key)" || return 0
+        else
+            selector="$(ui_prompt "# o nombre")"
+        fi
+
+        if [[ "${selector}" == "x" || "${selector}" == "X" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
         if [[ -z "${selector}" || "${selector}" == "0" ]]; then
-            ui_info "Acción cancelada."
             return 0
         fi
     fi
@@ -436,7 +473,7 @@ wg_cmd_toggle() {
     iface="$(wg_resolve_profile_selector "${selector}")" || return 1
 
     if wg_is_active "${iface}"; then
-        wg_cmd_down "${iface}"
+        wg_cmd_down "${iface}" "${skip_down_confirm}"
     else
         wg_cmd_up "${iface}" "${mode}"
     fi

@@ -160,29 +160,40 @@ teardown() {
     [ "$status" -ne 0 ]
 }
 
-@test "wg_cmd_up interactivo ante conflicto permite switch (1), keep (2) y cancelar (3)" {
+@test "wg_cmd_up interactivo ante conflicto pide confirmacion S/N para cambiar o mantener ambos" {
     create_sample_conf "casa" "0.0.0.0/0"
     create_sample_conf "trabajo" "0.0.0.0/0"
     wg_cmd_up "casa" >/dev/null
 
-    # Opcion 3: cancelar
+    # N (no cambiar) y N (no mantener ambos): cancelar
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "3\n" | wg_cmd_up "trabajo" "ask"
+        printf "N\nn\n" | wg_cmd_up "trabajo" "ask"
     '
     [ "$status" -eq 0 ]
     [[ "$output" == *"Activación cancelada"* ]]
     ! grep -qxF "trabajo" "${MOCK_STATE_DIR}/active_ifaces"
 
-    # Opcion 2: mantener ambos
+    # n (no cambiar) y S (mantener ambos): activa trabajo manteniendo casa
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "2\n" | wg_cmd_up "trabajo" "ask"
+        printf "n\nS\n" | wg_cmd_up "trabajo" "ask"
     '
     [ "$status" -eq 0 ]
     grep -qxF "casa" "${MOCK_STATE_DIR}/active_ifaces"
+    grep -qxF "trabajo" "${MOCK_STATE_DIR}/active_ifaces"
+
+    # S (cambiar) desactiva activos previos y deja solo el nuevo
+    wg_cmd_down "trabajo" "1" >/dev/null
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "S\n" | wg_cmd_up "trabajo" "ask"
+    '
+    [ "$status" -eq 0 ]
+    ! grep -qxF "casa" "${MOCK_STATE_DIR}/active_ifaces"
     grep -qxF "trabajo" "${MOCK_STATE_DIR}/active_ifaces"
 
     # Error si el perfil no existe
@@ -191,17 +202,38 @@ teardown() {
     [[ "$output" == *"no existe"* ]]
 }
 
-@test "wg_cmd_down registra error cuando wg-quick down falla" {
+@test "wg_cmd_down solicita confirmacion S/N cuando skip_confirm=0 y registra error si wg-quick falla" {
     create_sample_conf "casa"
+    wg_cmd_up "casa" >/dev/null
+
+    # Confirmacion N cancela desactivacion
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "N\n" | wg_cmd_down "casa" "0"
+    '
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Desactivación cancelada"* ]]
+    grep -qxF "casa" "${MOCK_STATE_DIR}/active_ifaces"
+
+    # Confirmacion S desactiva
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "S\n" | wg_cmd_down "casa" "0"
+    '
+    [ "$status" -eq 0 ]
+    ! grep -qxF "casa" "${MOCK_STATE_DIR}/active_ifaces"
+
     wg_cmd_up "casa" >/dev/null
     export MOCK_WG_QUICK_FAIL=1
 
-    run wg_cmd_down "casa"
+    run wg_cmd_down "casa" "1"
     [ "$status" -ne 0 ]
     [[ "$output" == *"Error al desactivar"* ]]
 }
 
-@test "wg_resolve_profile_selector y wg_cmd_toggle alternan por numero y nombre" {
+@test "wg_resolve_profile_selector y wg_cmd_toggle alternan por numero y nombre con confirmacion S/N al desactivar" {
     create_sample_conf "alfa"
     create_sample_conf "beta"
 
@@ -219,22 +251,25 @@ teardown() {
     run wg_resolve_profile_selector "../hack"
     [ "$status" -ne 0 ]
 
-    # Toggle #1 (alfa) activa
+    # Toggle #1 (alfa) activa directo sin confirmacion
     run wg_cmd_toggle "1"
     [ "$status" -eq 0 ]
     grep -qxF "alfa" "${MOCK_STATE_DIR}/active_ifaces"
 
-    # Segundo toggle #1 (alfa) desactiva
-    run wg_cmd_toggle "1"
-    [ "$status" -eq 0 ]
-    ! grep -qxF "alfa" "${MOCK_STATE_DIR}/active_ifaces"
-
-    # Toggle interactivo cancelando con 0
+    # Segundo toggle #1 (alfa) solicita confirmacion S/N -> responder s desactiva
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "0\n" | wg_cmd_toggle
+        printf "s\n" | wg_cmd_toggle "1" "ask" "0"
     '
     [ "$status" -eq 0 ]
-    [[ "$output" == *"cancelada"* ]]
+    ! grep -qxF "alfa" "${MOCK_STATE_DIR}/active_ifaces"
+
+    # Toggle interactivo con x devuelve codigo de salida global
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "x\n" | wg_cmd_toggle
+    '
+    [ "$status" -eq "${WGADMIN_EXIT_APP_CODE}" ]
 }

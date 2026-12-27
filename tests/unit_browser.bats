@@ -76,13 +76,20 @@ teardown() {
     [ "${chosen}" = "${manual_dir}" ]
     [ -d "${manual_dir}" ]
 
-    # Cancelar con 0
+    # Cancelar con 0 y salir global con x
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
         printf "0\n" | browser_select_directory "'"${TEST_TMP}"'/fs"
     '
-    [ "$status" -ne 0 ]
+    [ "$status" -eq 1 ]
+
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "X\n" | browser_select_directory "'"${TEST_TMP}"'/fs"
+    '
+    [ "$status" -eq "${WGADMIN_EXIT_APP_CODE}" ]
 }
 
 @test "browser_select_file navega carpetas, cambia filtro [a], muestra ocultos [.] y selecciona archivo" {
@@ -103,11 +110,18 @@ teardown() {
     ' 2>/dev/null)"
     [ "${chosen}" = "${TEST_TMP}/fs/alfa/casa.conf" ]
 
-    # Cancelar con 0
+    # Cancelar con 0 y salir global con x
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
         printf "a\n0\n" | browser_select_file "'"${TEST_TMP}"'/fs"
     '
-    [ "$status" -ne 0 ]
+    [ "$status" -eq 1 ]
+
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "x\n" | browser_select_file "'"${TEST_TMP}"'/fs"
+    '
+    [ "$status" -eq "${WGADMIN_EXIT_APP_CODE}" ]
 }

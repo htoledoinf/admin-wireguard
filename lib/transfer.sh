@@ -121,12 +121,13 @@ transfer_cmd_export() {
     if [[ -z "${mode}" ]]; then
         printf '  %s1)%s Exportar un perfil individual (.conf)\n' "${C_CYAN}" "${C_RESET}"
         printf '  %s2)%s Exportar backup completo de todos los perfiles (.tar.gz)\n' "${C_CYAN}" "${C_RESET}"
-        printf '  %s0)%s Cancelar\n' "${C_DIM}" "${C_RESET}"
+        printf '  %s0)%s Volver    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
         local choice
-        choice="$(ui_prompt "Opción" "1")"
+        choice="$(ui_read_key)" || return 0
         case "${choice}" in
             1) mode="single" ;;
             2) mode="all" ;;
+            x|X) return "${WGADMIN_EXIT_APP_CODE}" ;;
             *) ui_info "Exportación cancelada."; return 0 ;;
         esac
     fi
@@ -142,7 +143,12 @@ transfer_cmd_export() {
     local payload_file default_name
     if [[ "${mode}" == "single" ]]; then
         if [[ -z "${profile}" ]]; then
-            profile="$(wg_select_profile "Selecciona el perfil a EXPORTAR" "all")" || return 1
+            local sel_rc=0
+            profile="$(wg_select_profile "Selecciona el perfil a EXPORTAR" "all")" || sel_rc=$?
+            if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+                return "${WGADMIN_EXIT_APP_CODE}"
+            fi
+            [[ "${sel_rc}" -ne 0 ]] && return 1
         fi
         local conf_path
         conf_path="$(sec_profile_path "${profile}")" || return 1
@@ -189,12 +195,17 @@ transfer_cmd_export() {
 
     if [[ -z "${dest_path}" ]]; then
         mkdir -p -- "${WGADMIN_BACKUP_DIR}"
-        local chosen_dir chosen_name
-        chosen_dir="$(browser_select_directory "${WGADMIN_BACKUP_DIR}" "Exportar — Selecciona el directorio destino")" || {
+        local chosen_dir chosen_name br_rc=0
+        chosen_dir="$(browser_select_directory "${WGADMIN_BACKUP_DIR}" "Exportar — Selecciona el directorio destino")" || br_rc=$?
+        if [[ "${br_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            sec_secure_delete_file "${payload_file}" 0
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        if [[ "${br_rc}" -ne 0 ]]; then
             ui_info "Exportación cancelada."
             sec_secure_delete_file "${payload_file}" 0
             return 0
-        }
+        fi
         chosen_name="$(ui_prompt "Nombre del archivo en ${chosen_dir}" "${default_name}")"
         if [[ -z "${chosen_name}" || "${chosen_name}" == *"/"* || "${chosen_name}" == *".."* ]]; then
             ui_error "Nombre de archivo inválido: '${chosen_name}'."
@@ -278,12 +289,16 @@ transfer_cmd_import() {
     ui_section "Importar perfil(es) WireGuard"
 
     if [[ -z "${src_path}" ]]; then
-        local start_browse="${WGADMIN_BACKUP_DIR}"
+        local start_browse="${WGADMIN_BACKUP_DIR}" br_rc=0
         [[ -d "${start_browse}" ]] || start_browse="${HOME}"
-        src_path="$(browser_select_file "${start_browse}" "Importar — Selecciona el archivo (.conf / .tar.gz / .enc)")" || {
+        src_path="$(browser_select_file "${start_browse}" "Importar — Selecciona el archivo (.conf / .tar.gz / .enc)")" || br_rc=$?
+        if [[ "${br_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
+            return "${WGADMIN_EXIT_APP_CODE}"
+        fi
+        if [[ "${br_rc}" -ne 0 ]]; then
             ui_info "Importación cancelada."
             return 0
-        }
+        fi
     fi
     if ! sec_validate_path "${src_path}" || [[ ! -f "${src_path}" ]]; then
         ui_error "El archivo no existe: '${src_path}'."

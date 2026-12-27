@@ -69,16 +69,16 @@ teardown() {
     printf '#!/usr/bin/env bash\nexit 0\n' > "${noop_ed}"
     chmod 755 "${noop_ed}"
 
-    # Recorrido completo por los 4 submenus:
-    # 1 (Perfiles) -> 1 (Toggle) -> 1 (casa: activa) -> 2 (Status) -> 1 (casa) -> 1 (Toggle) -> 1 (casa: desactiva) -> 0 (Volver)
+    # Recorrido completo por los 4 submenus sin prompts, con confirmacion S/N para desactivar y eliminar:
+    # 1 (Perfiles) -> 1 (Toggle) -> 1 (casa: activa directo) -> 2 (Status) -> 1 (casa) -> 1 (Toggle) -> 1 (casa) -> S (confirmar desactivar) -> 0 (Volver)
     # 2 (Status activo) -> 1 (Refrescar) -> 0 (Volver)
     # 4 (Export/Import) -> 1 (Export) -> 1 (single) -> n (plain) -> 1 (casa) -> s (directorio backups) -> menu_casa.conf
     #                   -> 2 (Import) -> r (ruta manual) -> backup_file -> n (no sobrescribir) -> 0 (Volver)
-    # 3 (Administrar) -> 2 (Edit) -> 1 (casa) -> 3 (Delete) -> 1 (casa) -> casa -> n -> 0 (Volver)
-    # 99 (opcion invalida) -> 0 (Salir)
+    # 3 (Administrar) -> 2 (Edit) -> 1 (casa) -> 3 (Delete) -> 1 (casa) -> S (confirmar eliminar) -> n (sin respaldo) -> 0 (Volver)
+    # 99 (opcion invalida) -> x (Salir)
     local exp_path="${WGADMIN_BACKUP_DIR}/menu_casa.conf"
     EDITOR="${noop_ed}" run bash -c '
-        printf "1\n1\n1\n2\n1\n1\n1\n0\n2\n1\n0\n4\n1\n1\nn\n1\ns\nmenu_casa.conf\n2\nr\n'"${exp_path}"'\nn\n0\n3\n2\n1\n3\n1\ncasa\nn\n0\n99\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
+        printf "1\n1\n1\n2\n1\n1\n1\nS\n0\n2\n1\n0\n4\n1\n1\nn\n1\ns\nmenu_casa.conf\n2\nr\n'"${exp_path}"'\nn\n0\n3\n2\n1\n3\n1\nS\nn\n0\n99\nx\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
     '
     [ "$status" -eq 0 ]
     [ -f "${exp_path}" ]
@@ -89,6 +89,25 @@ teardown() {
     [[ "$output" == *"desactivado correctamente"* ]]
     [[ "$output" == *"eliminado de forma segura"* ]]
     [[ "$output" == *"Opción no reconocida"* ]]
+    [[ "$output" == *"Hasta pronto"* ]]
+}
+
+@test "CLI: tecla x/X permite salir inmediatamente desde cualquier subventana" {
+    create_sample_conf "casa"
+
+    # Salir con x desde Perfiles y Conexion
+    run bash -c 'printf "1\nx\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"'
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Hasta pronto"* ]]
+
+    # Salir con X desde Administrar perfiles
+    run bash -c 'printf "3\nX\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"'
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Hasta pronto"* ]]
+
+    # Salir con x desde el navegador de Exportar
+    run bash -c 'printf "4\n1\n1\nn\n1\nx\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"'
+    [ "$status" -eq 0 ]
     [[ "$output" == *"Hasta pronto"* ]]
 }
 

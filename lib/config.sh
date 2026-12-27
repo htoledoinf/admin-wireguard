@@ -18,6 +18,10 @@ WGADMIN_BACKUP_DIR="${WGADMIN_BACKUP_DIR:-${WGADMIN_STATE_DIR}/backups}"
 WGADMIN_DEFAULT_LOG_LINES="${WGADMIN_DEFAULT_LOG_LINES:-10}"
 WGADMIN_REFRESH_INTERVAL="${WGADMIN_REFRESH_INTERVAL:-1}"
 
+# Código interno de salida inmediata de toda la aplicación (tecla 'x'/'X' desde cualquier ventana)
+# shellcheck disable=SC2034
+readonly WGADMIN_EXIT_APP_CODE=42
+
 # Binarios externos (inyectables mediante variables para pruebas con mocks)
 WG_BIN="${WG_BIN:-wg}"
 WG_QUICK_BIN="${WG_QUICK_BIN:-wg-quick}"

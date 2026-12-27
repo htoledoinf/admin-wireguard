@@ -125,15 +125,71 @@ ui_prompt_secret() {
     printf '%s' "${answer}"
 }
 
+# Salida limpia de toda la aplicación desde cualquier ventana (tecla x/X)
+ui_exit_app() {
+    printf '\n'
+    ui_info "Hasta pronto."
+    exit 0
+}
+
+# Lee una sola tecla sin prompt ni Enter en TTY (y línea estándar en pipes/tests)
+# Uso: ui_read_key [timeout_segundos]
+ui_read_key() {
+    local timeout_sec="${1:-}"
+    local key=""
+    if [[ -t 0 ]]; then
+        if [[ -n "${timeout_sec}" ]]; then
+            IFS= read -rsn1 -t "${timeout_sec}" key || return 1
+        else
+            IFS= read -rsn1 key || return 1
+        fi
+        # Consumir secuencias de escape (flechas) para no disparar opciones accidentales
+        if [[ "${key}" == $'\033' ]]; then
+            IFS= read -rsn2 -t 0.02 _ || true
+            printf ''
+            return 0
+        fi
+        printf '%s' "${key}"
+        return 0
+    fi
+    IFS= read -r key || return 1
+    printf '%s' "${key}"
+    return 0
+}
+
+# Confirmación de acciones de riesgo: solo S=Si / N=No (mayúscula o minúscula, 1 tecla en TTY)
 ui_confirm() {
     local question="$1"
-    local default_yes="${2:-n}"
-    local hint="s/N"
-    if [[ "${default_yes}" == "y" || "${default_yes}" == "s" ]]; then
-        hint="S/n"
-    fi
+    local default_yes="${2:-}"
     local answer=""
-    printf '%s%s%s [%s]: ' "${C_YELLOW}" "${question}" "${C_RESET}" "${hint}" >&2
+
+    printf '%s▲ %s (S=Si / N=No)%s ' "${C_YELLOW}${C_BOLD}" "${question}" "${C_RESET}" >&2
+
+    if [[ -t 0 ]]; then
+        while true; do
+            IFS= read -rsn1 answer || { printf '\n' >&2; return 1; }
+            case "${answer}" in
+                s|S)
+                    printf '%sS%s\n' "${C_GREEN}${C_BOLD}" "${C_RESET}" >&2
+                    return 0
+                    ;;
+                n|N)
+                    printf '%sN%s\n' "${C_RED}${C_BOLD}" "${C_RESET}" >&2
+                    return 1
+                    ;;
+                "")
+                    if [[ "${default_yes}" == "y" || "${default_yes}" == "s" ]]; then
+                        printf '%sS%s\n' "${C_GREEN}${C_BOLD}" "${C_RESET}" >&2
+                        return 0
+                    elif [[ "${default_yes}" == "n" ]]; then
+                        printf '%sN%s\n' "${C_RED}${C_BOLD}" "${C_RESET}" >&2
+                        return 1
+                    fi
+                    ;;
+            esac
+        done
+    fi
+
     IFS= read -r answer || true
     answer="${answer,,}"
     if [[ -z "${answer}" ]]; then
@@ -145,8 +201,12 @@ ui_confirm() {
 
 ui_pause() {
     if [[ -t 0 ]] && [[ "${WGADMIN_NO_PAUSE:-0}" != "1" ]]; then
-        printf '\n%sPresiona Enter para continuar...%s' "${C_DIM}" "${C_RESET}"
-        IFS= read -r _ || true
+        local key=""
+        printf '\n%sPulsa cualquier tecla para continuar  |  [x] Salir%s' "${C_DIM}" "${C_RESET}"
+        IFS= read -rsn1 key || true
+        if [[ "${key}" == "x" || "${key}" == "X" ]]; then
+            ui_exit_app
+        fi
     fi
 }
 

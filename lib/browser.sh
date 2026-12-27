@@ -118,12 +118,20 @@ browser_select_directory() {
             "${C_GREEN}${C_BOLD}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" >&2
         local hidden_label="OFF"
         [[ "${show_hidden}" == "1" ]] && hidden_label="ON"
-        printf '  %s[h]%s Home (~)   %s[b]%s Backups   %s[.]%s Ocultos (%s)   %s[0]%s Cancelar\n\n' \
+        printf '  %s[h]%s Home (~)   %s[b]%s Backups   %s[.]%s Ocultos (%s)   %s[0]%s Volver   %s[x]%s Salir\n' \
             "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" \
-            "${hidden_label}" "${C_DIM}" "${C_RESET}" >&2
+            "${hidden_label}" "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
 
-        choice="$(ui_prompt "Elige carpeta (#) o acción" "s")"
+        local max_num=$(( 1 + ${#subdirs[@]} ))
+        if [[ "${max_num}" -le 9 ]]; then
+            choice="$(ui_read_key)" || return 1
+        else
+            choice="$(ui_prompt "# o acción")"
+        fi
         case "${choice}" in
+            x|X)
+                return "${WGADMIN_EXIT_APP_CODE}"
+                ;;
             s|S)
                 printf '%s' "${current_dir}"
                 return 0
@@ -274,11 +282,19 @@ browser_select_file() {
         printf '  %s[h]%s Home (~)   %s[b]%s Backups   %s[a]%s Ver todos/solo WG   %s[.]%s Ocultos (%s)\n' \
             "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" \
             "${C_CYAN}" "${C_RESET}" "${hidden_label}" >&2
-        printf '  %s[r]%s Escribir ruta manual   %s[0]%s Cancelar\n\n' \
-            "${C_CYAN}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
+        printf '  %s[r]%s Escribir ruta manual   %s[0]%s Volver   %s[x]%s Salir\n' \
+            "${C_CYAN}" "${C_RESET}" "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
 
-        choice="$(ui_prompt "Elige carpeta/archivo (#) o acción")"
+        total_entries=$(( 1 + dir_count + ${#files[@]} ))
+        if [[ "${total_entries}" -le 9 ]]; then
+            choice="$(ui_read_key)" || return 1
+        else
+            choice="$(ui_prompt "# o acción")"
+        fi
         case "${choice}" in
+            x|X)
+                return "${WGADMIN_EXIT_APP_CODE}"
+                ;;
             0|q|Q)
                 return 1
                 ;;
