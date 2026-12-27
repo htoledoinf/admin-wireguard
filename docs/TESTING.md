@@ -28,6 +28,8 @@ Todas las pruebas corren en un entorno completamente aislado bajo `/tmp` con *mo
 - `tests/unit_logs.bats`: aislamiento estricto de logs por túnel activo, límite exacto a 10 líneas, combinación con `journalctl`/`dmesg` y redacción de claves.
 - `tests/unit_profiles.bats`: creación guiada (`genkey`/`pubkey` y clave pegada), edición vía `$EDITOR` con backup y rollback ante sintaxis inválida, eliminación segura.
 - `tests/unit_transfer.bats`: exportación/importación `.conf` y `.tar.gz`, plano y cifrado real AES-256-CBC con `openssl`, rechazo de contraseña errónea y anti-sobrescritura.
+- `tests/unit_browser.bats`: navegador interactivo paginado de directorios y archivos sin Enter.
+- `tests/unit_install.bats`: instalador `install.sh` (aislamiento `dev`/`pre`/`pro`, detección e instalación oficial por distro Linux, `git`/fallback `curl`, idempotencia en `.bashrc`, validación estricta `visudo -cf`, `update`/`check`/`uninstall`).
 - `tests/integration_cli.bats`: flujo end-to-end por subcomandos CLI y navegación por menú interactivo vía `stdin`.
 
 ### Capa 3 — Pruebas Automatizadas de Seguridad (`tests/security_audit.bats`)
@@ -40,4 +42,4 @@ Todas las pruebas corren en un entorno completamente aislado bajo `/tmp` con *mo
 1. **Existencia:** comprueba que ningún archivo de prueba requerido fue eliminado.
 2. **Auditoría de `@test`:** prohíbe tests vacíos, prohíbe `skip` y exige aserciones reales en cada caso.
 3. **Cobertura real (`>= 80%`):** instrumenta las ejecuciones de Bash mediante `BASH_XTRACEFD` (compatible con `--cap-drop ALL`) y mide cobertura línea por línea sobre `bin/wgadmin` y `lib/*.sh`.
-4. **Mutación controlada:** inyecta 4 defectos reales en copias temporales de los módulos críticos (bypass de validación de nombre, desactivación de redacción de secretos, rotura de detección `0.0.0.0/0`, bypass anti-Zip-Slip) y exige que los tests correspondientes **fallen**.
+4. **Mutación controlada:** inyecta 5 defectos reales en copias temporales de los módulos críticos (bypass de validación de nombre, desactivación de redacción de secretos, rotura de detección `0.0.0.0/0`, bypass anti-Zip-Slip y bypass de validación `visudo -cf` en `install.sh`) y exige que los tests correspondientes **fallen**.

@@ -11,6 +11,11 @@ Todos los cambios notables en este proyecto se documentan en este archivo siguie
   - Vista `status` con IP, clave pública, endpoint, último handshake, tráfico `RX`/`TX` y últimas 10 líneas de logs filtradas exclusivamente por el túnel activo (`wg-quick` + `journalctl` + `dmesg`).
   - Asistente guiado de creación de perfiles (`wg genkey`/`wg pubkey`), edición segura en `$EDITOR` con backup previo y validación de sintaxis, y eliminación segura con `shred`.
   - Exportación e importación de perfiles individuales (`.conf`) y backups completos (`.tar.gz`) con cifrado opcional AES-256-CBC + PBKDF2 vía `openssl` y protección anti-Zip-Slip.
+- **Etapa 2 — Instalador automatizado (`install.sh`):**
+  - Comandos `install`, `update`, `uninstall` y `check` con aislamiento de entornos (`dev` → `wgadmin-dev`, `pre` → `wgadmin-pre`, `pro` → `wgadmin`) en `~/.local/share/admin-wireguard/<env>/` y wrappers en `~/.local/bin/`.
+  - Descarga desde GitHub compatible con repositorios públicos y privados (`git clone --branch <env>`) con fallback `curl` tarball para repos públicos, más modo `--local` para pruebas locales.
+  - Verificación de WireGuard (`wg`, `wg-quick`) e instalación opcional desde repositorios oficiales de la distribución Linux detectada en `/etc/os-release` (Debian/Ubuntu, Fedora, RHEL/Rocky/Alma, Arch, openSUSE, Alpine).
+  - Configuración idempotente de `$PATH` en `~/.bashrc` y regla opcional acotada en `/etc/sudoers.d/admin-wireguard-<user>` validada obligatoriamente con `visudo -cf` (`chmod 440`).
 - **Seguridad y Quality Gate DevSecOps:**
   - Validación estricta de nombres de interfaz (`IFNAMSIZ <= 15`), elevación granular con `sudo --`, redacción automática de `PrivateKey`/`PresharedKey` en logs y archivos temporales con `chmod 600` + limpieza `trap`.
   - `Dockerfile` multi-stage (`base`/`test`/`prod`) hardened (`USER 10001:10001`, `HEALTHCHECK`, sin `:latest`).

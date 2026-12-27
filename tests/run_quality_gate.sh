@@ -17,6 +17,7 @@ printf '================================================================\n\n'
 printf '==> [Stage 1/3] Análisis estático estricto (ShellCheck)...\n'
 shellcheck -x -S style \
     "${PROJECT_ROOT}/bin/wgadmin" \
+    "${PROJECT_ROOT}/install.sh" \
     "${PROJECT_ROOT}/lib/"*.sh \
     "${PROJECT_ROOT}/scripts/run-tests.sh" \
     "${PROJECT_ROOT}/tests/run_quality_gate.sh"
@@ -30,6 +31,7 @@ bats \
     "${PROJECT_ROOT}/tests/unit_logs.bats" \
     "${PROJECT_ROOT}/tests/unit_profiles.bats" \
     "${PROJECT_ROOT}/tests/unit_transfer.bats" \
+    "${PROJECT_ROOT}/tests/unit_install.bats" \
     "${PROJECT_ROOT}/tests/integration_cli.bats" \
     "${PROJECT_ROOT}/tests/security_audit.bats"
 printf '\n'

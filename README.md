@@ -15,7 +15,34 @@ Gestor interactivo y CLI en **Bash puro** para administrar perfiles cliente de W
   - Eliminación con confirmación explícita, respaldo opcional, desactivación previa y borrado seguro (`shred -u`).
 - **Exportar / Importar:** perfil individual (`.conf`) o backup completo (`.tar.gz`), con cifrado opcional **AES-256-CBC + PBKDF2** mediante `openssl`, permisos `600`, protección anti-Zip-Slip y protección contra sobrescritura accidental.
 
-> **Próxima etapa (Etapa 2):** script `install.sh` automatizado con verificación e instalación de WireGuard desde repositorios oficiales, instalación aislada por entorno en `~/.local/bin/` y regla opcional de `sudoers`.
+> **Etapa 2 incluida (`install.sh`):** instalador, actualizador y desinstalador automatizado con verificación e instalación oficial de WireGuard por distribución Linux, descarga desde GitHub (`git` + fallback `curl`), instalación aislada por entorno en `~/.local/bin/` y regla opcional validada con `visudo -cf` en `/etc/sudoers.d/`.
+
+---
+
+## Instalación Automatizada (`install.sh`)
+
+### Desde copia local (ideal para probar `dev` / `pre`)
+```bash
+./install.sh install --env dev --local
+./install.sh install --env pre --local
+./install.sh install --env pro --local
+```
+
+### Desde tu repositorio GitHub (`admin-wireguard`)
+```bash
+# Producción (rama pro -> comando wgadmin)
+./install.sh install --env pro --repo https://github.com/<tu-usuario>/admin-wireguard.git
+
+# Con instalación automática de WireGuard si falta y regla sudoers acotada
+./install.sh install --env pro --repo git@github.com:<tu-usuario>/admin-wireguard.git --install-deps --with-sudoers
+
+# Actualizar, diagnosticar o desinstalar un entorno sin afectar los demás
+./install.sh update --env pro --repo https://github.com/<tu-usuario>/admin-wireguard.git
+./install.sh check
+./install.sh uninstall --env dev
+```
+
+Tras instalar, recarga tu terminal (`source ~/.bashrc`) y ejecuta directamente `wgadmin` (o `wgadmin-dev` / `wgadmin-pre`).
 
 ---
 

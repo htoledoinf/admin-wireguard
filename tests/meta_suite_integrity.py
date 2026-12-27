@@ -25,6 +25,7 @@ REQUIRED_TEST_FILES = [
     "tests/unit_logs.bats",
     "tests/unit_profiles.bats",
     "tests/unit_transfer.bats",
+    "tests/unit_install.bats",
     "tests/integration_cli.bats",
     "tests/security_audit.bats",
 ]
@@ -157,7 +158,7 @@ def check_coverage() -> None:
             continue
         hit_lines.setdefault(rel, set()).add(int(m.group(2)))
 
-    targets = [PROJECT_ROOT / "bin/wgadmin"] + sorted((PROJECT_ROOT / "lib").glob("*.sh"))
+    targets = [PROJECT_ROOT / "bin/wgadmin", PROJECT_ROOT / "install.sh"] + sorted((PROJECT_ROOT / "lib").glob("*.sh"))
     total_exec = 0
     total_hit = 0
 
@@ -214,13 +215,20 @@ def run_mutation_tests() -> None:
             "        : # MUTANT",
             "tests/security_audit.bats",
         ),
+        (
+            "M5_bypass_visudo_validation",
+            "install.sh",
+            '        if ! "${INSTALL_VISUDO_BIN}" -cf "${tmp_sudoers}" >/dev/null 2>&1; then\n            inst_error "La regla sudoers falló la validación de \'${INSTALL_VISUDO_BIN} -cf\'. No se aplicó ningún cambio."\n            return 1\n        fi',
+            "        : # MUTANT",
+            "tests/unit_install.bats",
+        ),
     ]
 
     with tempfile.TemporaryDirectory(prefix="wgadmin_mut_") as tmpdir:
         tmp_root = Path(tmpdir) / "app"
         for sub in ("bin", "lib", "tests", "docs", "scripts"):
             shutil.copytree(PROJECT_ROOT / sub, tmp_root / sub)
-        for root_file in (".gitignore", ".dockerignore", "Dockerfile", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"):
+        for root_file in ("install.sh", ".gitignore", ".dockerignore", "Dockerfile", "README.md", "CHANGELOG.md", "CONTRIBUTING.md"):
             if (PROJECT_ROOT / root_file).exists():
                 shutil.copy2(PROJECT_ROOT / root_file, tmp_root / root_file)
 

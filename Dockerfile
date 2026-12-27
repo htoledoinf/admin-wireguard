@@ -37,12 +37,13 @@ FROM test-os AS test
 
 COPY bin/ /srv/app/bin/
 COPY lib/ /srv/app/lib/
+COPY install.sh /srv/app/install.sh
 COPY .gitignore .dockerignore Dockerfile README.md CHANGELOG.md CONTRIBUTING.md /srv/app/
 COPY docs/ /srv/app/docs/
 COPY scripts/ /srv/app/scripts/
 COPY tests/ /srv/app/tests/
 
-RUN chmod 755 /srv/app/bin/wgadmin /srv/app/tests/run_quality_gate.sh /srv/app/scripts/run-tests.sh \
+RUN chmod 755 /srv/app/bin/wgadmin /srv/app/install.sh /srv/app/tests/run_quality_gate.sh /srv/app/scripts/run-tests.sh \
     && chmod 644 /srv/app/lib/*.sh \
     && ln -sf /srv/app/bin/wgadmin /usr/local/bin/wgadmin
 

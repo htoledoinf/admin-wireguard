@@ -28,7 +28,19 @@ flowchart TD
     Trans --> OpenSSL["openssl enc (AES-256-CBC + PBKDF2)"]
 ```
 
-## 2. Decisiones arquitectónicas clave
+## 2. Flujo del Instalador (`install.sh` — Etapa 2)
+
+```mermaid
+flowchart LR
+    Inst["install.sh<br/>(install | update | uninstall | check)"] --> Deps["Check WireGuard<br/>(/etc/os-release -> repo oficial)"]
+    Inst --> Src["Obtener código<br/>(--local | git clone | curl tarball)"]
+    Src --> Share["~/.local/share/admin-wireguard/<env>/"]
+    Share --> Bin["Wrapper ~/.local/bin/wgadmin[-dev|-pre]<br/>(fija WGADMIN_ENV)"]
+    Inst --> Bashrc["~/.bashrc<br/>(bloque PATH idempotente)"]
+    Inst --> Sudoers["Opcional: /etc/sudoers.d/<br/>(validado con visudo -cf, chmod 440)"]
+```
+
+## 3. Decisiones arquitectónicas clave
 
 1. **Elevación granular con `sudo --`:**
    - El script se ejecuta como el usuario normal para que `$EDITOR`, rutas de exportación/importación, backups y logs pertenezcan al usuario real.
