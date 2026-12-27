@@ -44,6 +44,7 @@ Uso:
   wgadmin up <perfil> [--switch|--keep-others]
                                        Activa un túnel WireGuard
   wgadmin down <perfil>                Desactiva un túnel WireGuard
+  wgadmin toggle <perfil|#>            Alterna (activa/desactiva) un túnel WireGuard
   wgadmin status [perfil] [N]          Muestra estado, tráfico y últimas N (10) líneas de logs del túnel activo
   wgadmin logs <perfil> [N]            Muestra las últimas N líneas de logs del túnel
   wgadmin create [perfil]              Asistente guiado para crear un perfil
@@ -58,37 +59,188 @@ Uso:
 EOF
 }
 
-interactive_menu() {
-    local choice summary
+render_screen_header() {
+    local summary
+    ui_clear
+    summary="$(wg_active_summary)"
+    ui_banner "${summary}"
+}
+
+# Submenú 1: Perfiles y Conexión (tabla en vivo + activar/desactivar + status)
+menu_profiles_and_connection() {
+    local choice
     while true; do
-        ui_clear
-        summary="$(wg_active_summary)"
-        ui_banner "${summary}"
+        render_screen_header
+        wg_cmd_list
         printf '\n'
-        printf '  %s1)%s Listar perfiles\n' "${C_CYAN}${C_BOLD}" "${C_RESET}"
-        printf '  %s2)%s Activar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
-        printf '  %s3)%s Desactivar túnel\n' "${C_YELLOW}${C_BOLD}" "${C_RESET}"
-        printf '  %s4)%s Status (estado, tráfico y logs del túnel activo)\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
         ui_hr
-        printf '  %s5)%s Crear perfil (asistente guiado)\n' "${C_CYAN}" "${C_RESET}"
-        printf '  %s6)%s Modificar perfil\n' "${C_CYAN}" "${C_RESET}"
-        printf '  %s7)%s Eliminar perfil\n' "${C_RED}" "${C_RESET}"
+        printf '  %s1)%s Activar / Desactivar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
+        printf '  %s2)%s Ver Status, tráfico y logs de un túnel\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
+        printf '  %s3)%s Actualizar lista\n' "${C_CYAN}" "${C_RESET}"
+        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+
+        choice="$(ui_prompt "Selecciona una opción")"
+        case "${choice}" in
+            1)
+                printf '\n'
+                wg_cmd_toggle
+                ui_pause
+                ;;
+            2)
+                printf '\n'
+                local sel target
+                sel="$(ui_prompt "Indica el # o nombre del túnel (Enter = túneles activos, 0 = cancelar)")"
+                if [[ "${sel}" == "0" ]]; then
+                    continue
+                fi
+                render_screen_header
+                if [[ -z "${sel}" ]]; then
+                    wg_cmd_status
+                else
+                    target="$(wg_resolve_profile_selector "${sel}")" && wg_cmd_status "${target}"
+                fi
+                ui_pause
+                ;;
+            3)
+                continue
+                ;;
+            0|q|Q|volver)
+                return 0
+                ;;
+            "")
+                [[ ! -t 0 ]] && return 0
+                ;;
+            *)
+                ui_warn "Opción no reconocida: '${choice}'."
+                ui_pause
+                ;;
+        esac
+    done
+}
+
+# Submenú 2: Status del túnel activo (refrescable + volver)
+menu_active_status() {
+    local choice
+    while true; do
+        render_screen_header
+        wg_cmd_status
+        printf '\n'
         ui_hr
-        printf '  %s8)%s Exportar perfil(es)\n' "${C_MAGENTA}" "${C_RESET}"
-        printf '  %s9)%s Importar perfil(es)\n' "${C_MAGENTA}" "${C_RESET}"
+        printf '  %s1)%s Refrescar estado y tráfico\n' "${C_CYAN}" "${C_RESET}"
+        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+
+        choice="$(ui_prompt "Selecciona una opción" "0")"
+        case "${choice}" in
+            1) continue ;;
+            0|q|Q|volver) return 0 ;;
+            "") [[ ! -t 0 ]] && return 0 ;;
+            *) ui_warn "Opción no reconocida: '${choice}'."; ui_pause ;;
+        esac
+    done
+}
+
+# Submenú 3: Administrar perfiles (Crear, Modificar, Eliminar)
+menu_manage_profiles() {
+    local choice
+    while true; do
+        render_screen_header
+        ui_section "Administrar perfiles"
+        printf '  %s1)%s Crear nuevo perfil (asistente guiado)\n' "${C_CYAN}${C_BOLD}" "${C_RESET}"
+        printf '  %s2)%s Modificar perfil existente\n' "${C_CYAN}" "${C_RESET}"
+        printf '  %s3)%s Eliminar perfil\n' "${C_RED}" "${C_RESET}"
+        ui_hr
+        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+
+        choice="$(ui_prompt "Selecciona una opción")"
+        case "${choice}" in
+            1)
+                render_screen_header
+                profiles_cmd_create
+                ui_pause
+                ;;
+            2)
+                render_screen_header
+                profiles_cmd_edit
+                ui_pause
+                ;;
+            3)
+                render_screen_header
+                profiles_cmd_delete
+                ui_pause
+                ;;
+            0|q|Q|volver)
+                return 0
+                ;;
+            "")
+                [[ ! -t 0 ]] && return 0
+                ;;
+            *)
+                ui_warn "Opción no reconocida: '${choice}'."
+                ui_pause
+                ;;
+        esac
+    done
+}
+
+# Submenú 4: Exportar / Importar perfiles
+menu_transfer() {
+    local choice
+    while true; do
+        render_screen_header
+        ui_section "Exportar / Importar perfiles"
+        printf '  %s1)%s Exportar perfil individual o backup completo\n' "${C_MAGENTA}${C_BOLD}" "${C_RESET}"
+        printf '  %s2)%s Importar perfil o backup (.conf / .tar.gz / .enc)\n' "${C_MAGENTA}" "${C_RESET}"
+        ui_hr
+        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+
+        choice="$(ui_prompt "Selecciona una opción")"
+        case "${choice}" in
+            1)
+                render_screen_header
+                transfer_cmd_export
+                ui_pause
+                ;;
+            2)
+                render_screen_header
+                transfer_cmd_import
+                ui_pause
+                ;;
+            0|q|Q|volver)
+                return 0
+                ;;
+            "")
+                [[ ! -t 0 ]] && return 0
+                ;;
+            *)
+                ui_warn "Opción no reconocida: '${choice}'."
+                ui_pause
+                ;;
+        esac
+    done
+}
+
+interactive_menu() {
+    local choice
+    while true; do
+        render_screen_header
+        printf '\n'
+        printf '  %s1)%s Perfiles y Conexión      %s(listar, activar/desactivar, status)%s\n' \
+            "${C_GREEN}${C_BOLD}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
+        printf '  %s2)%s Status del túnel activo  %s(estado, tráfico y últimos 10 logs)%s\n' \
+            "${C_BLUE}${C_BOLD}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
+        printf '  %s3)%s Administrar perfiles     %s(crear, modificar, eliminar)%s\n' \
+            "${C_CYAN}${C_BOLD}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
+        printf '  %s4)%s Exportar / Importar      %s(respaldos .conf y .tar.gz cifrados)%s\n' \
+            "${C_MAGENTA}${C_BOLD}" "${C_RESET}" "${C_DIM}" "${C_RESET}"
+        ui_hr
         printf '  %s0)%s Salir\n\n' "${C_DIM}" "${C_RESET}"
 
         choice="$(ui_prompt "Selecciona una opción")"
         case "${choice}" in
-            1) wg_cmd_list; ui_pause ;;
-            2) wg_cmd_up; ui_pause ;;
-            3) wg_cmd_down; ui_pause ;;
-            4) wg_cmd_status; ui_pause ;;
-            5) profiles_cmd_create; ui_pause ;;
-            6) profiles_cmd_edit; ui_pause ;;
-            7) profiles_cmd_delete; ui_pause ;;
-            8) transfer_cmd_export; ui_pause ;;
-            9) transfer_cmd_import; ui_pause ;;
+            1) menu_profiles_and_connection ;;
+            2) menu_active_status ;;
+            3) menu_manage_profiles ;;
+            4) menu_transfer ;;
             0|q|Q|salir|exit)
                 ui_info "Hasta pronto."
                 return 0
@@ -140,6 +292,9 @@ dispatch_cli() {
             ;;
         down|stop|deactivate)
             wg_cmd_down "${1:-}"
+            ;;
+        toggle)
+            wg_cmd_toggle "${1:-}" "${2:-ask}"
             ;;
         status)
             wg_cmd_status "${1:-}" "${2:-${WGADMIN_DEFAULT_LOG_LINES}}"

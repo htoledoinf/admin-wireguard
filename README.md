@@ -40,6 +40,7 @@ Gestor interactivo y CLI en **Bash puro** para administrar perfiles cliente de W
 ```bash
 ./bin/wgadmin list
 ./bin/wgadmin up casa                 # o --switch / --keep-others
+./bin/wgadmin toggle casa             # activa si está inactivo o desactiva si está activo
 ./bin/wgadmin status                  # estado, tráfico y últimas 10 líneas del túnel activo
 ./bin/wgadmin logs casa 10
 ./bin/wgadmin down casa

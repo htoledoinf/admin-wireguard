@@ -200,3 +200,41 @@ teardown() {
     [ "$status" -ne 0 ]
     [[ "$output" == *"Error al desactivar"* ]]
 }
+
+@test "wg_resolve_profile_selector y wg_cmd_toggle alternan por numero y nombre" {
+    create_sample_conf "alfa"
+    create_sample_conf "beta"
+
+    run wg_resolve_profile_selector "2"
+    [ "$status" -eq 0 ]
+    [ "$output" = "beta" ]
+
+    run wg_resolve_profile_selector "alfa"
+    [ "$status" -eq 0 ]
+    [ "$output" = "alfa" ]
+
+    run wg_resolve_profile_selector "99"
+    [ "$status" -ne 0 ]
+
+    run wg_resolve_profile_selector "../hack"
+    [ "$status" -ne 0 ]
+
+    # Toggle #1 (alfa) activa
+    run wg_cmd_toggle "1"
+    [ "$status" -eq 0 ]
+    grep -qxF "alfa" "${MOCK_STATE_DIR}/active_ifaces"
+
+    # Segundo toggle #1 (alfa) desactiva
+    run wg_cmd_toggle "1"
+    [ "$status" -eq 0 ]
+    ! grep -qxF "alfa" "${MOCK_STATE_DIR}/active_ifaces"
+
+    # Toggle interactivo cancelando con 0
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "0\n" | wg_cmd_toggle
+    '
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"cancelada"* ]]
+}

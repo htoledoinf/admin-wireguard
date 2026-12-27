@@ -63,15 +63,42 @@ teardown() {
     [ -f "${WGADMIN_WG_DIR}/casa_restored.conf" ]
 }
 
-@test "CLI: menu interactivo responde a opciones 1 (listar), 4 (status) y 0 (salir)" {
+@test "CLI: menu interactivo navega submenus (Perfiles/Toggle, Status, Administrar, Transfer) con opcion Volver" {
     create_sample_conf "casa"
-    run bash -c 'printf "1\n4\n99\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"'
+    local noop_ed="${TEST_TMP}/mocks/ed_noop"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "${noop_ed}"
+    chmod 755 "${noop_ed}"
+    local exp_path="${TEST_TMP}/menu_casa.conf"
+
+    # Recorrido completo por los 4 submenus:
+    # 1 (Perfiles) -> 1 (Toggle) -> 1 (casa: activa) -> 2 (Status) -> 1 (casa) -> 3 (Actualizar) -> 1 (Toggle) -> 1 (casa: desactiva) -> 0 (Volver)
+    # 2 (Status activo) -> 1 (Refrescar) -> 0 (Volver)
+    # 4 (Export/Import) -> 1 (Export) -> 1 (single) -> n (plain) -> 1 (casa) -> exp_path -> 2 (Import) -> exp_path -> 0 (Volver)
+    # 3 (Administrar) -> 2 (Edit) -> 1 (casa) -> 3 (Delete) -> 1 (casa) -> casa -> n -> 0 (Volver)
+    # 99 (opcion invalida) -> 0 (Salir)
+    EDITOR="${noop_ed}" run bash -c '
+        printf "1\n1\n1\n2\n1\n3\n1\n1\n0\n2\n1\n0\n4\n1\n1\nn\n1\n'"${exp_path}"'\n2\n'"${exp_path}"'\n0\n3\n2\n1\n3\n1\ncasa\nn\n0\n99\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
+    '
     [ "$status" -eq 0 ]
-    [[ "$output" == *"admin-wireguard"* ]]
-    [[ "$output" == *"Perfiles WireGuard disponibles"* ]]
-    [[ "$output" == *"Estado, Tráfico y Logs de WireGuard"* ]]
+    [ -f "${exp_path}" ]
+    [[ "$output" == *"Perfiles y Conexión"* ]]
+    [[ "$output" == *"Volver al menú principal"* ]]
+    [[ "$output" == *"activado correctamente"* ]]
+    [[ "$output" == *"desactivado correctamente"* ]]
+    [[ "$output" == *"eliminado de forma segura"* ]]
     [[ "$output" == *"Opción no reconocida"* ]]
     [[ "$output" == *"Hasta pronto"* ]]
+}
+
+@test "CLI: subcomando toggle activa y desactiva directamente desde terminal" {
+    create_sample_conf "casa"
+    run "${PROJECT_ROOT}/bin/wgadmin" toggle casa
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"activado correctamente"* ]]
+
+    run "${PROJECT_ROOT}/bin/wgadmin" toggle casa
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"desactivado correctamente"* ]]
 }
 
 @test "CLI: subcomandos adicionales (up --switch/--keep-others, logs sin args, export --all --plain, edit, create)" {
@@ -120,21 +147,4 @@ teardown() {
     [ "$status" -ne 0 ]
     run "${PROJECT_ROOT}/bin/wgadmin" import "${out_all}" --badflag
     [ "$status" -ne 0 ]
-}
-
-@test "CLI: menu interactivo permite activar (2), desactivar (3), crear (5), editar (6), eliminar (7), exportar (8) e importar (9)" {
-    create_sample_conf "casa"
-    local noop_ed="${TEST_TMP}/mocks/ed_noop"
-    printf '#!/usr/bin/env bash\nexit 0\n' > "${noop_ed}"
-    chmod 755 "${noop_ed}"
-    local exp_path="${TEST_TMP}/menu_casa.conf"
-
-    EDITOR="${noop_ed}" run bash -c '
-        printf "2\n1\n3\n1\n6\n1\n8\n1\nn\n1\n'"${exp_path}"'\n9\n'"${exp_path}"'\n7\n1\ncasa\nn\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
-    '
-    [ "$status" -eq 0 ]
-    [ -f "${exp_path}" ]
-    [[ "$output" == *"activado correctamente"* ]]
-    [[ "$output" == *"desactivado correctamente"* ]]
-    [[ "$output" == *"eliminado de forma segura"* ]]
 }

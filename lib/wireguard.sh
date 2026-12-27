@@ -382,6 +382,66 @@ wg_print_tunnel_status() {
     return 0
 }
 
+# Resuelve un selector (número 1..N de la lista o nombre de perfil) a un nombre de perfil válido
+wg_resolve_profile_selector() {
+    local input="${1:-}"
+    if [[ -z "${input}" || "${input}" == "0" ]]; then
+        return 1
+    fi
+
+    if [[ "${input}" =~ ^[0-9]+$ ]]; then
+        local -a all_profiles=()
+        local p
+        while IFS= read -r p; do
+            [[ -z "${p}" ]] && continue
+            all_profiles+=("${p}")
+        done < <(wg_list_profiles)
+
+        if (( input >= 1 && input <= ${#all_profiles[@]} )); then
+            printf '%s' "${all_profiles[$((input - 1))]}"
+            return 0
+        fi
+        ui_error "Número de perfil fuera de rango: '${input}'."
+        return 1
+    fi
+
+    if sec_validate_profile_name "${input}" && wg_profile_exists "${input}"; then
+        printf '%s' "${input}"
+        return 0
+    fi
+    ui_error "Perfil no encontrado o inválido: '${input}'."
+    return 1
+}
+
+# Comando: alternar estado (Activar si está inactivo, Desactivar si está activo)
+wg_cmd_toggle() {
+    local selector="${1:-}"
+    local mode="${2:-ask}"
+
+    if [[ -z "${selector}" ]]; then
+        local profiles
+        profiles="$(wg_list_profiles)"
+        if [[ -z "${profiles}" ]]; then
+            ui_warn "No hay perfiles disponibles en ${WGADMIN_WG_DIR}."
+            return 1
+        fi
+        selector="$(ui_prompt "Indica el # o nombre del túnel a activar/desactivar (0 para cancelar)")"
+        if [[ -z "${selector}" || "${selector}" == "0" ]]; then
+            ui_info "Acción cancelada."
+            return 0
+        fi
+    fi
+
+    local iface
+    iface="$(wg_resolve_profile_selector "${selector}")" || return 1
+
+    if wg_is_active "${iface}"; then
+        wg_cmd_down "${iface}"
+    else
+        wg_cmd_up "${iface}" "${mode}"
+    fi
+}
+
 # Comando: status general o de un túnel activo específico
 wg_cmd_status() {
     local target="${1:-}"
