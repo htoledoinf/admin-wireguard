@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+*.pem
+*.key
+*.conf
+*.enc
+*credentials*.json
+*.db*
+backups/
+coverage/
+tmp/
+__pycache__/
+*.pyc
+.DS_Store

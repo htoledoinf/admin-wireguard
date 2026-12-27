@@ -1,0 +1,68 @@
+# admin-wireguard (`wgadmin`)
+
+Gestor interactivo y CLI en **Bash puro** para administrar perfiles cliente de WireGuard (`/etc/wireguard/*.conf`) en Linux, con interfaz visual limpia en terminal (colores ANSI + Unicode, cero dependencias externas extra) y flujo de entrega DevSecOps (`dev` → `pre` → `pro`).
+
+---
+
+## Características (Etapa 1)
+
+- **Listar perfiles:** muestra todos los `.conf` en `/etc/wireguard`, indicando estado en vivo (`● ACTIVO` / `○ inactivo`), tipo de ruta (`Full-tunnel` / `Split-tunnel`) y `Endpoint`.
+- **Activar / Desactivar (`wg-quick`):** soporta múltiples túneles activos, advirtiendo automáticamente posibles conflictos de ruta por defecto (`0.0.0.0/0` / `::/0`) y permitiendo desactivar los activos previos o mantener ambos.
+- **Status y diagnóstico de conflictos:** muestra interfaz, IP asignada, clave pública, endpoint, último handshake, tráfico `RX`/`TX` y las **últimas 10 líneas de logs exclusivamente del túnel activo** (combinando salida capturada de `wg-quick`, `journalctl` y `dmesg` filtrado).
+- **Crear / Modificar / Eliminar:**
+  - Asistente guiado para crear perfiles (generando llaves con `wg genkey`/`wg pubkey` o pegando clave existente).
+  - Edición segura en `$EDITOR` (`nano`/`vi`) como usuario normal, con backup previo, validación estricta de sintaxis antes de guardar y oferta de reinicio si el túnel está activo.
+  - Eliminación con confirmación explícita, respaldo opcional, desactivación previa y borrado seguro (`shred -u`).
+- **Exportar / Importar:** perfil individual (`.conf`) o backup completo (`.tar.gz`), con cifrado opcional **AES-256-CBC + PBKDF2** mediante `openssl`, permisos `600`, protección anti-Zip-Slip y protección contra sobrescritura accidental.
+
+> **Próxima etapa (Etapa 2):** script `install.sh` automatizado con verificación e instalación de WireGuard desde repositorios oficiales, instalación aislada por entorno en `~/.local/bin/` y regla opcional de `sudoers`.
+
+---
+
+## Entornos Aislados (`dev` → `pre` → `pro`)
+
+| Entorno | Rama Git | Comando | Directorio de instalación | Estado y Logs |
+| :--- | :--- | :--- | :--- | :--- |
+| **`dev`** | `dev` | `wgadmin-dev` | `~/.local/share/admin-wireguard/dev/` | `~/.local/state/admin-wireguard/dev/` |
+| **`pre`** | `pre` | `wgadmin-pre` | `~/.local/share/admin-wireguard/pre/` | `~/.local/state/admin-wireguard/pre/` |
+| **`pro`** | `pro` | `wgadmin` | `~/.local/share/admin-wireguard/pro/` | `~/.local/state/admin-wireguard/pro/` |
+
+---
+
+## Uso rápido
+
+### Menú interactivo
+```bash
+./bin/wgadmin
+```
+
+### Subcomandos CLI directos
+```bash
+./bin/wgadmin list
+./bin/wgadmin up casa                 # o --switch / --keep-others
+./bin/wgadmin status                  # estado, tráfico y últimas 10 líneas del túnel activo
+./bin/wgadmin logs casa 10
+./bin/wgadmin down casa
+./bin/wgadmin create
+./bin/wgadmin edit casa
+./bin/wgadmin delete casa
+./bin/wgadmin export --profile casa --encrypt --output ~/casa.conf.enc
+./bin/wgadmin import ~/casa.conf.enc
+```
+
+### Uso rápido desde `~/.bashrc` (antes de la Etapa 2)
+```bash
+alias wgadmin-dev='/ruta/al/repo/bin/wgadmin'
+```
+
+---
+
+## Quality Gate (Pruebas + Seguridad + Meta-pruebas)
+
+Ejecuta el Quality Gate completo dentro de Docker (`--read-only`, `--cap-drop ALL`, `--no-new-privileges`):
+
+```bash
+./scripts/run-tests.sh
+```
+
+Consulta [docs/TESTING.md](./docs/TESTING.md) y [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) para más detalles.

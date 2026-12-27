@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# admin-wireguard (wgadmin) — Gestor interactivo y CLI en Bash puro para perfiles WireGuard cliente.
+
+set -uo pipefail
+
+# Resolver ruta real del script (compatible con symlinks en ~/.local/bin)
+resolve_script_dir() {
+    local source="${BASH_SOURCE[0]}"
+    while [[ -L "${source}" ]]; do
+        local dir
+        dir="$(cd -P "$(dirname -- "${source}")" && pwd)"
+        source="$(readlink "${source}")"
+        [[ "${source}" != /* ]] && source="${dir}/${source}"
+    done
+    cd -P "$(dirname -- "${source}")/.." && pwd
+}
+
+WGADMIN_ROOT="${WGADMIN_ROOT:-$(resolve_script_dir)}"
+
+# shellcheck source=lib/config.sh
+source "${WGADMIN_ROOT}/lib/config.sh"
+# shellcheck source=lib/ui.sh
+source "${WGADMIN_ROOT}/lib/ui.sh"
+# shellcheck source=lib/security.sh
+source "${WGADMIN_ROOT}/lib/security.sh"
+# shellcheck source=lib/logs.sh
+source "${WGADMIN_ROOT}/lib/logs.sh"
+# shellcheck source=lib/wireguard.sh
+source "${WGADMIN_ROOT}/lib/wireguard.sh"
+# shellcheck source=lib/profiles.sh
+source "${WGADMIN_ROOT}/lib/profiles.sh"
+# shellcheck source=lib/transfer.sh
+source "${WGADMIN_ROOT}/lib/transfer.sh"
+
+trap sec_cleanup_temps EXIT INT TERM
+
+show_help() {
+    cat <<EOF
+${WGADMIN_APP_NAME} (wgadmin) v${WGADMIN_VERSION} — Entorno: $(config_env_badge)
+
+Uso:
+  wgadmin                              Abre el menú interactivo
+  wgadmin list | ls                    Lista los perfiles disponibles y su estado
+  wgadmin up <perfil> [--switch|--keep-others]
+                                       Activa un túnel WireGuard
+  wgadmin down <perfil>                Desactiva un túnel WireGuard
+  wgadmin status [perfil] [N]          Muestra estado, tráfico y últimas N (10) líneas de logs del túnel activo
+  wgadmin logs <perfil> [N]            Muestra las últimas N líneas de logs del túnel
+  wgadmin create [perfil]              Asistente guiado para crear un perfil
+  wgadmin edit <perfil>                Modifica un perfil en \$EDITOR con backup y validación
+  wgadmin delete <perfil> [--yes]      Elimina un perfil de forma segura
+  wgadmin export [--profile <p>|--all] [--output <ruta>] [--encrypt|--plain]
+                                       Exporta uno o todos los perfiles
+  wgadmin import <archivo> [--name <p>] [--force]
+                                       Importa un perfil (.conf) o backup (.tar.gz), plano o cifrado
+  wgadmin --version | -v               Muestra la versión actual
+  wgadmin --help | -h                  Muestra esta ayuda
+EOF
+}
+
+interactive_menu() {
+    local choice summary
+    while true; do
+        ui_clear
+        summary="$(wg_active_summary)"
+        ui_banner "${summary}"
+        printf '\n'
+        printf '  %s1)%s Listar perfiles\n' "${C_CYAN}${C_BOLD}" "${C_RESET}"
+        printf '  %s2)%s Activar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
+        printf '  %s3)%s Desactivar túnel\n' "${C_YELLOW}${C_BOLD}" "${C_RESET}"
+        printf '  %s4)%s Status (estado, tráfico y logs del túnel activo)\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
+        ui_hr
+        printf '  %s5)%s Crear perfil (asistente guiado)\n' "${C_CYAN}" "${C_RESET}"
+        printf '  %s6)%s Modificar perfil\n' "${C_CYAN}" "${C_RESET}"
+        printf '  %s7)%s Eliminar perfil\n' "${C_RED}" "${C_RESET}"
+        ui_hr
+        printf '  %s8)%s Exportar perfil(es)\n' "${C_MAGENTA}" "${C_RESET}"
+        printf '  %s9)%s Importar perfil(es)\n' "${C_MAGENTA}" "${C_RESET}"
+        printf '  %s0)%s Salir\n\n' "${C_DIM}" "${C_RESET}"
+
+        choice="$(ui_prompt "Selecciona una opción")"
+        case "${choice}" in
+            1) wg_cmd_list; ui_pause ;;
+            2) wg_cmd_up; ui_pause ;;
+            3) wg_cmd_down; ui_pause ;;
+            4) wg_cmd_status; ui_pause ;;
+            5) profiles_cmd_create; ui_pause ;;
+            6) profiles_cmd_edit; ui_pause ;;
+            7) profiles_cmd_delete; ui_pause ;;
+            8) transfer_cmd_export; ui_pause ;;
+            9) transfer_cmd_import; ui_pause ;;
+            0|q|Q|salir|exit)
+                ui_info "Hasta pronto."
+                return 0
+                ;;
+            "")
+                # EOF en entrada no interactiva evita bucle infinito
+                if [[ ! -t 0 ]]; then
+                    return 0
+                fi
+                ;;
+            *)
+                ui_warn "Opción no reconocida: '${choice}'."
+                ui_pause
+                ;;
+        esac
+    done
+}
+
+dispatch_cli() {
+    local cmd="${1:-}"
+    shift || true
+
+    case "${cmd}" in
+        "")
+            interactive_menu
+            ;;
+        -h|--help|help)
+            show_help
+            ;;
+        -v|--version|version)
+            printf '%s %s (%s)\n' "${WGADMIN_APP_NAME}" "${WGADMIN_VERSION}" "${WGADMIN_ENV}"
+            ;;
+        list|ls)
+            wg_cmd_list
+            ;;
+        up|start|activate)
+            local profile="${1:-}"
+            local mode="ask"
+            shift || true
+            while [[ "$#" -gt 0 ]]; do
+                case "$1" in
+                    --switch) mode="switch" ;;
+                    --keep-others|--keep) mode="keep" ;;
+                    *) ui_error "Flag desconocido para 'up': $1"; return 1 ;;
+                esac
+                shift
+            done
+            wg_cmd_up "${profile}" "${mode}"
+            ;;
+        down|stop|deactivate)
+            wg_cmd_down "${1:-}"
+            ;;
+        status)
+            wg_cmd_status "${1:-}" "${2:-${WGADMIN_DEFAULT_LOG_LINES}}"
+            ;;
+        logs)
+            local iface="${1:-}"
+            local lines="${2:-${WGADMIN_DEFAULT_LOG_LINES}}"
+            if [[ -z "${iface}" ]]; then
+                iface="$(wg_active_interfaces | head -n 1)"
+                if [[ -z "${iface}" ]]; then
+                    ui_warn "No hay túneles activos. Especifica un perfil: wgadmin logs <perfil>"
+                    return 1
+                fi
+            fi
+            ui_section "Logs del túnel '${iface}' (últimas ${lines} líneas)"
+            logs_print_formatted "${iface}" "${lines}"
+            ;;
+        create|new)
+            profiles_cmd_create "${1:-}"
+            ;;
+        edit|modify)
+            profiles_cmd_edit "${1:-}"
+            ;;
+        delete|rm|remove)
+            local profile="${1:-}"
+            local auto_yes=0
+            shift || true
+            if [[ "${1:-}" == "--yes" || "${1:-}" == "-y" ]]; then
+                auto_yes=1
+            fi
+            profiles_cmd_delete "${profile}" "${auto_yes}"
+            ;;
+        export)
+            local mode="" profile="" output="" encrypt=""
+            while [[ "$#" -gt 0 ]]; do
+                case "$1" in
+                    --profile|-p) mode="single"; profile="${2:-}"; shift 2 ;;
+                    --all|-a)     mode="all"; shift ;;
+                    --output|-o)  output="${2:-}"; shift 2 ;;
+                    --encrypt|-e) encrypt="1"; shift ;;
+                    --plain)      encrypt="0"; shift ;;
+                    *) ui_error "Flag desconocido para 'export': $1"; return 1 ;;
+                esac
+            done
+            transfer_cmd_export "${mode}" "${profile}" "${output}" "${encrypt}"
+            ;;
+        import)
+            local src="${1:-}" name="" force=0
+            shift || true
+            while [[ "$#" -gt 0 ]]; do
+                case "$1" in
+                    --name|-n)  name="${2:-}"; shift 2 ;;
+                    --force|-f) force=1; shift ;;
+                    *) ui_error "Flag desconocido para 'import': $1"; return 1 ;;
+                esac
+            done
+            transfer_cmd_import "${src}" "${name}" "${force}"
+            ;;
+        *)
+            ui_error "Comando desconocido: '${cmd}'. Usa 'wgadmin --help' para ver las opciones."
+            return 1
+            ;;
+    esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    dispatch_cli "$@"
+fi

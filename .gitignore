@@ -1,0 +1,28 @@
+# Environment and secret files (never commit)
+.env
+.env.*
+!.env.*.example
+
+# Keys, certificates, VPN configs, and backups
+*.pem
+*.key
+*.p12
+*.pfx
+*.conf
+*.enc
+*credentials*.json
+*.db*
+*.sqlite*
+backups/
+
+# OS, editor, and test artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.coverage
+coverage/
+tmp/
+__pycache__/
+*.pyc
