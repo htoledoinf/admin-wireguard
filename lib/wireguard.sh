@@ -128,10 +128,12 @@ wg_cmd_list() {
     return 0
 }
 
-# Selector interactivo de perfil
+# Selector interactivo de perfil en ventana limpia (paginado 1..9, pulsación directa 1 tecla sin Enter)
+# Uso: wg_select_profile [titulo] [all|active|inactive] [allow_all_option: 0|1]
 wg_select_profile() {
     local prompt_title="${1:-Selecciona un perfil}"
     local filter="${2:-all}" # all | active | inactive
+    local allow_all_opt="${3:-0}"
     local -a items=()
     local profiles active_list name is_act
 
@@ -160,37 +162,83 @@ wg_select_profile() {
         return 1
     fi
 
-    printf '\n%s%s:%s\n' "${C_BOLD}" "${prompt_title}" "${C_RESET}" >&2
-    local i=1 status_tag
-    for name in "${items[@]}"; do
-        if printf '%s\n' "${active_list}" | grep -qxF "${name}"; then
-            status_tag="${C_GREEN}● ACTIVO${C_RESET}"
-        else
-            status_tag="${C_DIM}○ inactivo${C_RESET}"
-        fi
-        printf '  %s%2d)%s %-16s (%s)\n' "${C_CYAN}" "${i}" "${C_RESET}" "${name}" "${status_tag}" >&2
-        i=$(( i + 1 ))
-    done
-    printf '  %s 0)%s Volver    %s x)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
+    local page=0 page_size=9 total="${#items[@]}"
+    local total_pages=$(( (total + page_size - 1) / page_size ))
+    local start end i idx status_tag choice=""
 
-    local choice=""
-    if [[ "${#items[@]}" -le 9 ]]; then
+    while true; do
+        ui_clear >&2
+        ui_banner "$(wg_active_summary)" >&2
+        if [[ "${total_pages}" -gt 1 ]]; then
+            printf '\n%s▸ %s  %s(Página %d/%d)%s\n' \
+                "${C_BOLD}${C_CYAN}" "${prompt_title}" "${C_DIM}" $(( page + 1 )) "${total_pages}" "${C_RESET}" >&2
+        else
+            printf '\n%s▸ %s%s\n' "${C_BOLD}${C_CYAN}" "${prompt_title}" "${C_RESET}" >&2
+        fi
+        ui_hr >&2
+
+        start=$(( page * page_size ))
+        end=$(( start + page_size ))
+        (( end > total )) && end="${total}"
+
+        i=1
+        for (( idx = start; idx < end; idx++ )); do
+            name="${items[${idx}]}"
+            if printf '%s\n' "${active_list}" | grep -qxF "${name}"; then
+                status_tag="${C_GREEN}${C_BOLD}● ACTIVO${C_RESET}"
+            else
+                status_tag="${C_DIM}○ inactivo${C_RESET}"
+            fi
+            printf '  %s%d)%s %-16s (%s)\n' "${C_CYAN}${C_BOLD}" "${i}" "${C_RESET}" "${name}" "${status_tag}" >&2
+            i=$(( i + 1 ))
+        done
+
+        printf '\n' >&2
+        ui_hr >&2
+        if [[ "${allow_all_opt}" == "1" ]]; then
+            printf '  %sa)%s Todos los túneles activos\n' "${C_BLUE}${C_BOLD}" "${C_RESET}" >&2
+        fi
+        if [[ "${total_pages}" -gt 1 ]]; then
+            printf '  %s[<]%s Anterior    %s[>]%s Siguiente\n' "${C_CYAN}" "${C_RESET}" "${C_CYAN}" "${C_RESET}" >&2
+        fi
+        printf '  %s0)%s Volver    %sx)%s Salir\n' "${C_DIM}" "${C_RESET}" "${C_DIM}" "${C_RESET}" >&2
+
         choice="$(ui_read_key)" || return 1
-    else
-        choice="$(ui_prompt "#")"
-    fi
-    if [[ "${choice}" == "x" || "${choice}" == "X" ]]; then
-        return "${WGADMIN_EXIT_APP_CODE}"
-    fi
-    if [[ "${choice}" == "0" ]] || [[ -z "${choice}" ]]; then
-        return 1
-    fi
-    if [[ "${choice}" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#items[@]} )); then
-        printf '%s' "${items[$((choice - 1))]}"
-        return 0
-    fi
-    ui_error "Selección inválida: '${choice}'."
-    return 1
+        case "${choice}" in
+            x|X)
+                return "${WGADMIN_EXIT_APP_CODE}"
+                ;;
+            0|q|Q)
+                return 1
+                ;;
+            a|A)
+                if [[ "${allow_all_opt}" == "1" ]]; then
+                    printf '__ALL__'
+                    return 0
+                fi
+                ;;
+            ">")
+                if (( page + 1 < total_pages )); then
+                    page=$(( page + 1 ))
+                fi
+                ;;
+            "<")
+                if (( page > 0 )); then
+                    page=$(( page - 1 ))
+                fi
+                ;;
+            [1-9])
+                local pick=$(( start + choice - 1 ))
+                if (( pick >= start && pick < end )); then
+                    printf '%s' "${items[${pick}]}"
+                    return 0
+                fi
+                ;;
+            "")
+                [[ ! -t 0 ]] && return 1
+                ;;
+        esac
+    done
 }
 
 # Comando: activar túnel (con detección inteligente de otros túneles activos y confirmación S/N al cambiar)
@@ -435,42 +483,26 @@ wg_resolve_profile_selector() {
     return 1
 }
 
-# Comando: alternar estado (Activar directo; Desactivar o Cambiar pide confirmación S/N)
+# Comando: alternar estado en ventana limpia (Activar directo; Desactivar o Cambiar pide confirmación S/N)
 wg_cmd_toggle() {
     local selector="${1:-}"
     local mode="${2:-ask}"
     local skip_down_confirm="${3:-0}"
+    local iface=""
 
     if [[ -z "${selector}" ]]; then
-        local -a all_profiles=()
-        local p
-        while IFS= read -r p; do
-            [[ -z "${p}" ]] && continue
-            all_profiles+=("${p}")
-        done < <(wg_list_profiles)
-
-        if [[ "${#all_profiles[@]}" -eq 0 ]]; then
-            ui_warn "No hay perfiles disponibles en ${WGADMIN_WG_DIR}."
-            return 1
-        fi
-
-        printf '%sIndica # del túnel (0 = Volver, x = Salir)%s\n' "${C_DIM}" "${C_RESET}"
-        if [[ "${#all_profiles[@]}" -le 9 ]]; then
-            selector="$(ui_read_key)" || return 0
-        else
-            selector="$(ui_prompt "# o nombre")"
-        fi
-
-        if [[ "${selector}" == "x" || "${selector}" == "X" ]]; then
+        local sel_rc=0
+        iface="$(wg_select_profile "Activar / Desactivar túnel — pulsa el número" "all" "0")" || sel_rc=$?
+        if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
             return "${WGADMIN_EXIT_APP_CODE}"
         fi
-        if [[ -z "${selector}" || "${selector}" == "0" ]]; then
-            return 0
-        fi
+        [[ "${sel_rc}" -ne 0 ]] && return 0
+        ui_clear
+        ui_banner "$(wg_active_summary)"
+        printf '\n'
+    else
+        iface="$(wg_resolve_profile_selector "${selector}")" || return 1
     fi
-
-    local iface
-    iface="$(wg_resolve_profile_selector "${selector}")" || return 1
 
     if wg_is_active "${iface}"; then
         wg_cmd_down "${iface}" "${skip_down_confirm}"

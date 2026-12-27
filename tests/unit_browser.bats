@@ -125,3 +125,30 @@ teardown() {
     '
     [ "$status" -eq "${WGADMIN_EXIT_APP_CODE}" ]
 }
+
+@test "browser pagina automaticamente con > y < cuando hay mas de 8 carpetas o archivos sin pedir Enter" {
+    mkdir -p "${TEST_TMP}/many_dirs"
+    local i
+    for i in $(seq -w 1 10); do
+        mkdir -p "${TEST_TMP}/many_dirs/dir_${i}"
+        printf '[Interface]\nPrivateKey = %s\n' "${TEST_PRIV_KEY_A}" > "${TEST_TMP}/many_dirs/file_${i}.conf"
+    done
+
+    # En directorios: pagina 1 tiene dir_01..dir_08 (2..9), > pasa a pagina 2 (dir_09=2, dir_10=3)
+    local chosen_dir
+    chosen_dir="$(bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf ">\n<\n>\n2\ns\n" | browser_select_directory "'"${TEST_TMP}"'/many_dirs"
+    ' 2>/dev/null)"
+    [ "${chosen_dir}" = "${TEST_TMP}/many_dirs/dir_09" ]
+
+    # En archivos: 10 dirs + 10 files = 20 entradas -> pagina 3 (> >) tiene file_07..file_10 (2..5)
+    local chosen_file
+    chosen_file="$(bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf ">\n>\n<\n>\n2\n" | browser_select_file "'"${TEST_TMP}"'/many_dirs"
+    ' 2>/dev/null)"
+    [ "${chosen_file}" = "${TEST_TMP}/many_dirs/file_07.conf" ]
+}

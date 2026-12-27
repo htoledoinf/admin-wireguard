@@ -111,7 +111,6 @@ menu_profiles_and_connection() {
 
         case "${choice}" in
             1)
-                printf '\n'
                 rc=0
                 wg_cmd_toggle "" "ask" "0" || rc=$?
                 [[ "${rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]] && ui_exit_app
@@ -119,23 +118,20 @@ menu_profiles_and_connection() {
                 first_draw=1
                 ;;
             2)
-                printf '\n'
-                local sel target
-                sel="$(ui_prompt "Indica # o nombre del túnel (Enter = activos, 0 = volver, x = salir)")"
-                if [[ "${sel}" == "x" || "${sel}" == "X" ]]; then
+                local target="" sel_rc=0
+                target="$(wg_select_profile "Ver Status, tráfico y logs — pulsa el número" "all" "1")" || sel_rc=$?
+                if [[ "${sel_rc}" -eq "${WGADMIN_EXIT_APP_CODE}" ]]; then
                     ui_exit_app
                 fi
-                if [[ "${sel}" == "0" ]]; then
-                    first_draw=1
-                    continue
+                if [[ "${sel_rc}" -eq 0 ]]; then
+                    render_screen_header
+                    if [[ "${target}" == "__ALL__" ]]; then
+                        wg_cmd_status
+                    else
+                        wg_cmd_status "${target}"
+                    fi
+                    ui_pause
                 fi
-                render_screen_header
-                if [[ -z "${sel}" ]]; then
-                    wg_cmd_status
-                else
-                    target="$(wg_resolve_profile_selector "${sel}")" && wg_cmd_status "${target}"
-                fi
-                ui_pause
                 first_draw=1
                 ;;
             0|q|Q|volver)

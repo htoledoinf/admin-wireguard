@@ -129,7 +129,7 @@ teardown() {
     [[ "$output" == *"no está activo actualmente"* ]]
 }
 
-@test "wg_select_profile permite elegir perfiles, filtrar por estado y cancelar" {
+@test "wg_select_profile permite elegir perfiles, paginar (< / >), elegir todos (a), cancelar (0) y salir (x)" {
     create_sample_conf "alfa"
     create_sample_conf "beta"
     wg_cmd_up "alfa" >/dev/null
@@ -143,21 +143,33 @@ teardown() {
     sel="$(printf '1\n' | wg_select_profile "Elige" "active" 2>/dev/null)"
     [ "${sel}" = "alfa" ]
 
+    # Opcion 'a' cuando allow_all_opt=1 devuelve __ALL__
+    sel="$(printf 'a\n' | wg_select_profile "Elige" "all" "1" 2>/dev/null)"
+    [ "${sel}" = "__ALL__" ]
+
     # Cancelar con 0
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
         printf "0\n" | wg_select_profile "Elige" "all"
     '
-    [ "$status" -ne 0 ]
+    [ "$status" -eq 1 ]
 
-    # Opcion fuera de rango
+    # Salir global con x
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "99\n" | wg_select_profile "Elige" "all"
+        printf "x\n" | wg_select_profile "Elige" "all"
     '
-    [ "$status" -ne 0 ]
+    [ "$status" -eq "${WGADMIN_EXIT_APP_CODE}" ]
+
+    # Paginacion con mas de 9 perfiles (> avanza a pagina 2, < vuelve, > y 1 elige el 10mo)
+    local n
+    for n in $(seq -w 1 10); do
+        create_sample_conf "vpn${n}"
+    done
+    sel="$(printf '>\n<\n>\n1\n' | wg_select_profile "Paginado" "all" 2>/dev/null)"
+    [ -n "${sel}" ]
 }
 
 @test "wg_cmd_up interactivo ante conflicto pide confirmacion S/N para cambiar o mantener ambos" {
