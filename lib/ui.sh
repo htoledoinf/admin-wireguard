@@ -35,6 +35,20 @@ ui_clear() {
     fi
 }
 
+# Mueve el cursor al inicio sin borrar antes (para refresco en vivo sin parpadeo)
+ui_home_cursor() {
+    if [[ -t 1 ]] && [[ "${WGADMIN_NO_CLEAR:-0}" != "1" ]]; then
+        printf '\033[H'
+    fi
+}
+
+# Limpia desde el cursor hasta el final de la pantalla tras redibujar un frame
+ui_clear_to_end() {
+    if [[ -t 1 ]] && [[ "${WGADMIN_NO_CLEAR:-0}" != "1" ]]; then
+        printf '\033[J'
+    fi
+}
+
 ui_hr() {
     printf '%s────────────────────────────────────────────────────────────────%s\n' "${C_DIM}" "${C_RESET}"
 }

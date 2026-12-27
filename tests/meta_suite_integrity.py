@@ -20,6 +20,7 @@ MIN_COVERAGE = 80.0
 
 REQUIRED_TEST_FILES = [
     "tests/unit_security.bats",
+    "tests/unit_browser.bats",
     "tests/unit_wireguard.bats",
     "tests/unit_logs.bats",
     "tests/unit_profiles.bats",

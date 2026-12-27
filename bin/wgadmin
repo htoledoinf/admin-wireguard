@@ -23,6 +23,8 @@ source "${WGADMIN_ROOT}/lib/config.sh"
 source "${WGADMIN_ROOT}/lib/ui.sh"
 # shellcheck source=lib/security.sh
 source "${WGADMIN_ROOT}/lib/security.sh"
+# shellcheck source=lib/browser.sh
+source "${WGADMIN_ROOT}/lib/browser.sh"
 # shellcheck source=lib/logs.sh
 source "${WGADMIN_ROOT}/lib/logs.sh"
 # shellcheck source=lib/wireguard.sh
@@ -66,31 +68,63 @@ render_screen_header() {
     ui_banner "${summary}"
 }
 
-# Submenú 1: Perfiles y Conexión (tabla en vivo + activar/desactivar + status)
-menu_profiles_and_connection() {
-    local choice
-    while true; do
-        render_screen_header
-        wg_cmd_list
-        printf '\n'
-        ui_hr
-        printf '  %s1)%s Activar / Desactivar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
-        printf '  %s2)%s Ver Status, tráfico y logs de un túnel\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
-        printf '  %s3)%s Actualizar lista\n' "${C_CYAN}" "${C_RESET}"
-        printf '  %s0)%s Volver al menú principal\n\n' "${C_DIM}" "${C_RESET}"
+# Renderiza el cuadro completo de Perfiles y Conexión (usado para refresco en vivo sin parpadeo)
+render_profiles_frame() {
+    local now_str summary
+    now_str="$(date '+%H:%M:%S')"
+    summary="$(wg_active_summary)"
+    ui_banner "${summary}"
+    wg_cmd_list
+    printf '\n'
+    ui_hr
+    printf '  %s1)%s Activar / Desactivar túnel\n' "${C_GREEN}${C_BOLD}" "${C_RESET}"
+    printf '  %s2)%s Ver Status, tráfico y logs de un túnel\n' "${C_BLUE}${C_BOLD}" "${C_RESET}"
+    printf '  %s0)%s Volver al menú principal\n' "${C_DIM}" "${C_RESET}"
+    printf '  %s⟳ Estado en vivo (actualización automática cada %ss · %s)%s\n\n' \
+        "${C_DIM}" "${WGADMIN_REFRESH_INTERVAL}" "${now_str}" "${C_RESET}"
+    printf '%sSelecciona una opción [1/2/0]:%s ' "${C_BOLD}" "${C_RESET}"
+}
 
-        choice="$(ui_prompt "Selecciona una opción")"
+# Submenú 1: Perfiles y Conexión (auto-refresco en vivo cada 1s + activar/desactivar + status)
+menu_profiles_and_connection() {
+    local choice="" first_draw=1 frame=""
+    while true; do
+        if [[ -t 0 && -t 1 ]]; then
+            frame="$(render_profiles_frame)"
+            if [[ "${first_draw}" -eq 1 ]]; then
+                ui_clear
+                first_draw=0
+            else
+                ui_home_cursor
+            fi
+            printf '%s' "${frame}"
+            ui_clear_to_end
+
+            choice=""
+            if ! IFS= read -rsn1 -t "${WGADMIN_REFRESH_INTERVAL}" choice; then
+                # Timeout de refresco (1s): volver a consultar estado en vivo
+                continue
+            fi
+            printf '%s\n' "${choice}"
+        else
+            frame="$(render_profiles_frame)"
+            printf '%s\n' "${frame}"
+            IFS= read -r choice || true
+        fi
+
         case "${choice}" in
             1)
                 printf '\n'
                 wg_cmd_toggle
                 ui_pause
+                first_draw=1
                 ;;
             2)
                 printf '\n'
                 local sel target
                 sel="$(ui_prompt "Indica el # o nombre del túnel (Enter = túneles activos, 0 = cancelar)")"
                 if [[ "${sel}" == "0" ]]; then
+                    first_draw=1
                     continue
                 fi
                 render_screen_header
@@ -100,9 +134,7 @@ menu_profiles_and_connection() {
                     target="$(wg_resolve_profile_selector "${sel}")" && wg_cmd_status "${target}"
                 fi
                 ui_pause
-                ;;
-            3)
-                continue
+                first_draw=1
                 ;;
             0|q|Q|volver)
                 return 0
@@ -113,6 +145,7 @@ menu_profiles_and_connection() {
             *)
                 ui_warn "Opción no reconocida: '${choice}'."
                 ui_pause
+                first_draw=1
                 ;;
         esac
     done

@@ -25,6 +25,7 @@ printf '    OK: ShellCheck sin advertencias ni errores.\n\n'
 printf '==> [Stage 2/3] Ejecutando pruebas unitarias, integración y seguridad (bats-core)...\n'
 bats \
     "${PROJECT_ROOT}/tests/unit_security.bats" \
+    "${PROJECT_ROOT}/tests/unit_browser.bats" \
     "${PROJECT_ROOT}/tests/unit_wireguard.bats" \
     "${PROJECT_ROOT}/tests/unit_logs.bats" \
     "${PROJECT_ROOT}/tests/unit_profiles.bats" \

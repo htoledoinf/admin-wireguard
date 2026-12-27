@@ -68,20 +68,22 @@ teardown() {
     local noop_ed="${TEST_TMP}/mocks/ed_noop"
     printf '#!/usr/bin/env bash\nexit 0\n' > "${noop_ed}"
     chmod 755 "${noop_ed}"
-    local exp_path="${TEST_TMP}/menu_casa.conf"
 
     # Recorrido completo por los 4 submenus:
-    # 1 (Perfiles) -> 1 (Toggle) -> 1 (casa: activa) -> 2 (Status) -> 1 (casa) -> 3 (Actualizar) -> 1 (Toggle) -> 1 (casa: desactiva) -> 0 (Volver)
+    # 1 (Perfiles) -> 1 (Toggle) -> 1 (casa: activa) -> 2 (Status) -> 1 (casa) -> 1 (Toggle) -> 1 (casa: desactiva) -> 0 (Volver)
     # 2 (Status activo) -> 1 (Refrescar) -> 0 (Volver)
-    # 4 (Export/Import) -> 1 (Export) -> 1 (single) -> n (plain) -> 1 (casa) -> exp_path -> 2 (Import) -> exp_path -> 0 (Volver)
+    # 4 (Export/Import) -> 1 (Export) -> 1 (single) -> n (plain) -> 1 (casa) -> s (directorio backups) -> menu_casa.conf
+    #                   -> 2 (Import) -> r (ruta manual) -> backup_file -> n (no sobrescribir) -> 0 (Volver)
     # 3 (Administrar) -> 2 (Edit) -> 1 (casa) -> 3 (Delete) -> 1 (casa) -> casa -> n -> 0 (Volver)
     # 99 (opcion invalida) -> 0 (Salir)
+    local exp_path="${WGADMIN_BACKUP_DIR}/menu_casa.conf"
     EDITOR="${noop_ed}" run bash -c '
-        printf "1\n1\n1\n2\n1\n3\n1\n1\n0\n2\n1\n0\n4\n1\n1\nn\n1\n'"${exp_path}"'\n2\n'"${exp_path}"'\n0\n3\n2\n1\n3\n1\ncasa\nn\n0\n99\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
+        printf "1\n1\n1\n2\n1\n1\n1\n0\n2\n1\n0\n4\n1\n1\nn\n1\ns\nmenu_casa.conf\n2\nr\n'"${exp_path}"'\nn\n0\n3\n2\n1\n3\n1\ncasa\nn\n0\n99\n0\n" | "'"${PROJECT_ROOT}"'/bin/wgadmin"
     '
     [ "$status" -eq 0 ]
     [ -f "${exp_path}" ]
     [[ "$output" == *"Perfiles y Conexión"* ]]
+    [[ "$output" == *"Estado en vivo"* ]]
     [[ "$output" == *"Volver al menú principal"* ]]
     [[ "$output" == *"activado correctamente"* ]]
     [[ "$output" == *"desactivado correctamente"* ]]

@@ -62,6 +62,8 @@ load_all_libs() {
     source "${WGADMIN_ROOT}/lib/ui.sh"
     # shellcheck source=lib/security.sh
     source "${WGADMIN_ROOT}/lib/security.sh"
+    # shellcheck source=lib/browser.sh
+    source "${WGADMIN_ROOT}/lib/browser.sh"
     # shellcheck source=lib/logs.sh
     source "${WGADMIN_ROOT}/lib/logs.sh"
     # shellcheck source=lib/wireguard.sh

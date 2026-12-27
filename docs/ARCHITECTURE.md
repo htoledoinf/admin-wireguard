@@ -12,6 +12,7 @@ flowchart TD
     CLI --> WG["lib/wireguard.sh<br/>(list, up, down, status, conflictos)"]
     CLI --> Prof["lib/profiles.sh<br/>(create, edit, delete)"]
     CLI --> Trans["lib/transfer.sh<br/>(export, import, AES-256)"]
+    Trans --> Browser["lib/browser.sh<br/>(Navegador de directorios y archivos)"]
 
     WG --> Sec["lib/security.sh<br/>(Validación, sudo --, redact, mktemp 600)"]
     WG --> Logs["lib/logs.sh<br/>(Logs exclusivos del túnel activo)"]

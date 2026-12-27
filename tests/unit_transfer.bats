@@ -125,23 +125,28 @@ EOF
     [ "${got_pass}" = "iguales123" ]
 }
 
-@test "transfer soporta flujo interactivo de exportacion (.conf y .tar.gz plano) y valida errores" {
+@test "transfer soporta flujo interactivo con navegador de directorios y archivos" {
     create_sample_conf "uno"
     create_sample_conf "dos"
 
-    # Exportacion interactiva de backup completo sin cifrar
-    local out_tar="${TEST_TMP}/manual_all.tar.gz"
+    # Exportacion interactiva de backup completo sin cifrar navegando al directorio de backups:
+    # 2 (backup completo) -> n (sin cifrar) -> s (seleccionar directorio actual de backups) -> manual_all.tar.gz (nombre)
+    local out_tar="${WGADMIN_BACKUP_DIR}/manual_all.tar.gz"
     run bash -c '
         source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
         load_all_libs
-        printf "2\nn\n'"${out_tar}"'\n" | transfer_cmd_export
+        printf "2\nn\ns\nmanual_all.tar.gz\n" | transfer_cmd_export
     '
     [ "$status" -eq 0 ]
     [ -f "${out_tar}" ]
 
-    # Importar tar.gz sin cifrar en directorio limpio
+    # Importar tar.gz sin cifrar navegando en el browser (1=.., 2=manual_all.tar.gz)
     rm -f "${WGADMIN_WG_DIR}"/*.conf
-    run transfer_cmd_import "${out_tar}" "" "1"
+    run bash -c '
+        source "'"${WGADMIN_ROOT}"'/tests/helpers/common.bash"
+        load_all_libs
+        printf "2\n" | transfer_cmd_import "" "" "1"
+    '
     [ "$status" -eq 0 ]
     [ -f "${WGADMIN_WG_DIR}/uno.conf" ]
     [ -f "${WGADMIN_WG_DIR}/dos.conf" ]

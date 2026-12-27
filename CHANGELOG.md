@@ -6,7 +6,7 @@ Todos los cambios notables en este proyecto se documentan en este archivo siguie
 
 ### Added
 - **Etapa 1 — Core modular en Bash puro (`bin/wgadmin` + `lib/*.sh`):**
-  - Interfaz visual ANSI/Unicode con menú interactivo por submenús limpios (limpieza de pantalla en cada transición y opción `0) Volver`), tabla en vivo con toggle integrado de activar/desactivar túnel y soporte completo de subcomandos CLI (`list`, `up`, `down`, `toggle`, `status`, `logs`, `create`, `edit`, `delete`, `export`, `import`).
+  - Interfaz visual ANSI/Unicode con menú interactivo por submenús limpios (limpieza de pantalla en cada transición y opción `0) Volver`), vista de perfiles con **actualización automática en vivo cada 1 segundo** y toggle integrado de activar/desactivar túnel, navegador interactivo de directorios y archivos (`lib/browser.sh`) para exportar/importar, y soporte completo de subcomandos CLI (`list`, `up`, `down`, `toggle`, `status`, `logs`, `create`, `edit`, `delete`, `export`, `import`).
   - Detección de túneles activos simultáneos con advertencia ante conflictos de ruta `0.0.0.0/0` y elección interactiva (`--switch` / `--keep-others`).
   - Vista `status` con IP, clave pública, endpoint, último handshake, tráfico `RX`/`TX` y últimas 10 líneas de logs filtradas exclusivamente por el túnel activo (`wg-quick` + `journalctl` + `dmesg`).
   - Asistente guiado de creación de perfiles (`wg genkey`/`wg pubkey`), edición segura en `$EDITOR` con backup previo y validación de sintaxis, y eliminación segura con `shred`.

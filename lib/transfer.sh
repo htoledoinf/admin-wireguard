@@ -189,7 +189,19 @@ transfer_cmd_export() {
 
     if [[ -z "${dest_path}" ]]; then
         mkdir -p -- "${WGADMIN_BACKUP_DIR}"
-        dest_path="$(ui_prompt "Ruta de salida" "${WGADMIN_BACKUP_DIR}/${default_name}")"
+        local chosen_dir chosen_name
+        chosen_dir="$(browser_select_directory "${WGADMIN_BACKUP_DIR}" "Exportar — Selecciona el directorio destino")" || {
+            ui_info "Exportación cancelada."
+            sec_secure_delete_file "${payload_file}" 0
+            return 0
+        }
+        chosen_name="$(ui_prompt "Nombre del archivo en ${chosen_dir}" "${default_name}")"
+        if [[ -z "${chosen_name}" || "${chosen_name}" == *"/"* || "${chosen_name}" == *".."* ]]; then
+            ui_error "Nombre de archivo inválido: '${chosen_name}'."
+            sec_secure_delete_file "${payload_file}" 0
+            return 1
+        fi
+        dest_path="${chosen_dir}/${chosen_name}"
     fi
     if ! sec_validate_path "${dest_path}"; then
         ui_error "Ruta de destino inválida."
@@ -266,7 +278,12 @@ transfer_cmd_import() {
     ui_section "Importar perfil(es) WireGuard"
 
     if [[ -z "${src_path}" ]]; then
-        src_path="$(ui_prompt "Ruta del archivo a importar (.conf, .tar.gz o .enc)")"
+        local start_browse="${WGADMIN_BACKUP_DIR}"
+        [[ -d "${start_browse}" ]] || start_browse="${HOME}"
+        src_path="$(browser_select_file "${start_browse}" "Importar — Selecciona el archivo (.conf / .tar.gz / .enc)")" || {
+            ui_info "Importación cancelada."
+            return 0
+        }
     fi
     if ! sec_validate_path "${src_path}" || [[ ! -f "${src_path}" ]]; then
         ui_error "El archivo no existe: '${src_path}'."
