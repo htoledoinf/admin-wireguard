@@ -4,6 +4,8 @@ Todos los cambios notables en este proyecto se documentan en este archivo siguie
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
 ### Added
 - **Etapa 1 — Core modular en Bash puro (`bin/wgadmin` + `lib/*.sh`):**
   - Interfaz visual ANSI/Unicode limpia sin prompts en los menús (pulsación directa de 1 tecla sin Enter en TTY con paginación automática `[<]`/`[>]`, limpieza de pantalla por transición, ventanas dedicadas numeradas para activar/desactivar y status, `0) Volver` y salida global inmediata con `x`/`X` desde cualquier ventana), confirmaciones `(S=Si / N=No)` únicamente para acciones de riesgo (desactivar, cambiar túnel activo, eliminar perfil), vista de perfiles con **actualización automática en vivo cada 1 segundo**, navegador interactivo paginado de directorios y archivos (`lib/browser.sh`) y soporte completo de subcomandos CLI (`list`, `up`, `down`, `toggle`, `status`, `logs`, `create`, `edit`, `delete`, `export`, `import`).

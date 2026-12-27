@@ -56,11 +56,11 @@ teardown() {
     # shellcheck source=install.sh
     source "${PROJECT_ROOT}/install.sh"
 
-    run inst_validate_repo_url "https://github.com/htoledo/admin-wireguard.git"
+    run inst_validate_repo_url "https://github.com/htoledoinf/admin-wireguard.git"
     [ "$status" -eq 0 ]
-    run inst_validate_repo_url "git@github.com:htoledo/admin-wireguard.git"
+    run inst_validate_repo_url "git@github.com:htoledoinf/admin-wireguard.git"
     [ "$status" -eq 0 ]
-    run inst_validate_repo_url "ssh://git@github.com/htoledo/admin-wireguard.git"
+    run inst_validate_repo_url "ssh://git@github.com/htoledoinf/admin-wireguard.git"
     [ "$status" -eq 0 ]
 
     local bad
@@ -192,7 +192,7 @@ EOF
     chmod 755 "${mock_git}"
 
     INSTALL_GIT_BIN="${mock_git}" run "${PROJECT_ROOT}/install.sh" install --env dev \
-        --repo "https://github.com/htoledo/admin-wireguard.git" --no-sudoers
+        --repo "https://github.com/htoledoinf/admin-wireguard.git" --no-sudoers
     [ "$status" -eq 0 ]
     [ -x "${INSTALL_BIN_DIR}/wgadmin-dev" ]
 
@@ -215,7 +215,7 @@ EOF
 
     INSTALL_GIT_BIN="/nonexistent/git" INSTALL_CURL_BIN="${mock_curl}" \
         run "${PROJECT_ROOT}/install.sh" install --env pre \
-        --repo "https://github.com/htoledo/admin-wireguard.git" --no-sudoers
+        --repo "https://github.com/htoledoinf/admin-wireguard.git" --no-sudoers
     [ "$status" -eq 0 ]
     [ -x "${INSTALL_BIN_DIR}/wgadmin-pre" ]
 }

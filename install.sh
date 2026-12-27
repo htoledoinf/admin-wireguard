@@ -6,13 +6,13 @@
 
 set -uo pipefail
 
-readonly INSTALLER_VERSION="0.2.0-dev"
+readonly INSTALLER_VERSION="1.0.0"
 readonly INSTALLER_APP="admin-wireguard"
 
 # Valores configurables e inyectables para pruebas aisladas
 INSTALL_ENV="${WGADMIN_INSTALL_ENV:-pro}"
 INSTALL_ACTION="install"
-INSTALL_REPO_URL="${WGADMIN_REPO_URL:-https://github.com/htoledo/admin-wireguard.git}"
+INSTALL_REPO_URL="${WGADMIN_REPO_URL:-https://github.com/htoledoinf/admin-wireguard.git}"
 INSTALL_LOCAL_PATH=""
 INSTALL_DEPS_AUTO=0
 INSTALL_SUDOERS_MODE="ask" # ask | yes | no
@@ -551,8 +551,12 @@ EOF
 }
 
 inst_main() {
-    local script_dir
-    script_dir="$(cd -P "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    local script_dir=""
+    if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+        script_dir="$(cd -P "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    else
+        script_dir="$(pwd)"
+    fi
 
     while [[ "$#" -gt 0 ]]; do
         case "$1" in
@@ -620,6 +624,6 @@ inst_main() {
     esac
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+if [[ -z "${BASH_SOURCE[0]:-}" ]] || [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     inst_main "$@"
 fi

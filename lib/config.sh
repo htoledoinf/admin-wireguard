@@ -4,7 +4,7 @@
 # shellcheck disable=SC2034
 readonly WGADMIN_APP_NAME="admin-wireguard"
 # shellcheck disable=SC2034
-readonly WGADMIN_VERSION="0.1.0-dev"
+readonly WGADMIN_VERSION="1.0.0"
 
 # Entorno activo (dev | pre | pro)
 WGADMIN_ENV="${WGADMIN_ENV:-dev}"

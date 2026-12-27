@@ -30,14 +30,17 @@ Gestor interactivo y CLI en **Bash puro** para administrar perfiles cliente de W
 
 ### Desde tu repositorio GitHub (`admin-wireguard`)
 ```bash
-# Producción (rama pro -> comando wgadmin)
-./install.sh install --env pro --repo https://github.com/<tu-usuario>/admin-wireguard.git
+# Instalación rápida directa (producción, rama pro -> comando wgadmin)
+curl -fsSL https://raw.githubusercontent.com/htoledoinf/admin-wireguard/pro/install.sh | bash -s -- install --env pro
+
+# O descargando el instalador
+./install.sh install --env pro --repo https://github.com/htoledoinf/admin-wireguard.git
 
 # Con instalación automática de WireGuard si falta y regla sudoers acotada
-./install.sh install --env pro --repo git@github.com:<tu-usuario>/admin-wireguard.git --install-deps --with-sudoers
+./install.sh install --env pro --repo git@github.com:htoledoinf/admin-wireguard.git --install-deps --with-sudoers
 
 # Actualizar, diagnosticar o desinstalar un entorno sin afectar los demás
-./install.sh update --env pro --repo https://github.com/<tu-usuario>/admin-wireguard.git
+./install.sh update --env pro
 ./install.sh check
 ./install.sh uninstall --env dev
 ```
